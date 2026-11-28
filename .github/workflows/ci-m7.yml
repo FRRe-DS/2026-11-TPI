@@ -20,7 +20,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: "3.11"
           cache: pip
 
       - name: Instalar dependencias
@@ -30,6 +30,11 @@ jobs:
         run: |
           python -m compileall -q backend
           python -m pytest -q
+
+      - name: Análisis estático de seguridad (SAST)
+        run: |
+          python -m pip install bandit
+          bandit -r backend -ll --skip B104
 
       - name: Construir imagen
         run: docker build -f backend/Dockerfile -t m7-grupo11 .
