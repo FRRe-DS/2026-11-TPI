@@ -13,6 +13,8 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    env:
+      KC_PASSWORD: solo-para-ci
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,6 +40,24 @@ jobs:
 
       - name: Construir imagen
         run: docker build -f backend/Dockerfile -t m7-grupo11 .
+
+      - name: Pruebas E2E (API + MySQL en contenedores)
+        run: |
+          docker compose up -d --wait db
+          docker compose up -d --build --no-deps api
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8000/health && break
+            sleep 2
+          done
+          E2E_BASE_URL=http://localhost:8000 python -m pytest -v tests/e2e
+
+      - name: Logs de la API (si fallan las E2E)
+        if: failure()
+        run: docker compose logs api
+
+      - name: Apagar entorno E2E
+        if: always()
+        run: docker compose down -v
 
       - name: Entrar a GitHub Container Registry
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'FRRe-DS/2026-11-TPI'
