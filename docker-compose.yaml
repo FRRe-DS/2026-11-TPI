@@ -90,5 +90,20 @@ services:
       observabilidad:
         condition: service_started
 
+  # Test de stress (solo corre con: docker compose run --rm k6)
+  k6:
+    image: grafana/k6:latest
+    profiles: ["carga"]
+    volumes:
+      - ./k6:/scripts
+    environment:
+      BASE_URL: http://api:8000
+      K6_OTEL_GRPC_EXPORTER_ENDPOINT: observabilidad:4317
+      K6_OTEL_GRPC_EXPORTER_INSECURE: "true"
+      K6_OTEL_METRIC_PREFIX: k6_
+    command: run -o opentelemetry /scripts/carga.js
+    depends_on:
+      - api
+
 volumes:
   db_data:

@@ -19,3 +19,4 @@ SQLAlchemy==2.1.6
 # Observabilidad (OpenTelemetry)
 opentelemetry-distro
 opentelemetry-exporter-otlp
+opentelemetry-instrumentation-system-metrics
