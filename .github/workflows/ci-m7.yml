@@ -13,6 +13,8 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    env:
+      KC_PASSWORD: solo-para-ci
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,8 +42,6 @@ jobs:
         run: docker build -f backend/Dockerfile -t m7-grupo11 .
 
       - name: Pruebas E2E (API + MySQL en contenedores)
-        env:
-          KC_PASSWORD: solo-para-ci
         run: |
           docker compose up -d --wait db
           docker compose up -d --build --no-deps api
