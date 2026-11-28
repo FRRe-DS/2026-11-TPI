@@ -28,3 +28,6 @@ htmlcov/
 *.swp
 *.swo
 .idea/
+
+#Demo de la expo
+node_modules/
