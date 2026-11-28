@@ -1,5 +1,5 @@
 services:
-  # 1. Módulo 1 - Identidad y Acceso (Keycloak local para pruebas)
+  # Módulo 1 - Identidad y Acceso (Keycloak local para pruebas)
   keycloak:
     image: quay.io/keycloak/keycloak:24.0.0
     container_name: m1_keycloak
@@ -14,7 +14,7 @@ services:
       - start-dev
       - --import-realm
 
-  # 2. Base de Datos MySQL
+  # Base de Datos MySQL
   db:
     image: mysql:8.0
     container_name: mysql_m7_pagos
@@ -30,12 +30,31 @@ services:
       - db_data:/var/lib/mysql
       - ./init-db:/docker-entrypoint-initdb.d
     healthcheck:
-      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-admin}" ]
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "root",
+          "-p${MYSQL_ROOT_PASSWORD:-admin}",
+        ]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  # 3. Aplicación Backend (FastAPI)
+  # Observabilidad: Grafana + Prometheus + Loki + Tempo
+  observabilidad:
+    image: grafana/otel-lgtm:latest
+    container_name: m7_observabilidad
+    ports:
+      - "3000:3000" # Grafana
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP
+
+  # Aplicación Backend (FastAPI)
   api:
     build:
       context: .
@@ -56,10 +75,19 @@ services:
       M4_UBICACION_URL: ${M4_UBICACION_URL:-}
       M6_VIAJES_URL: ${M6_VIAJES_URL:-}
       M9_RESERVAS_URL: ${M9_RESERVAS_URL:-}
+      OTEL_SERVICE_NAME: m7-pagos
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observabilidad:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_METRIC_EXPORT_INTERVAL: "5000"
     depends_on:
       db:
         condition: service_healthy
       keycloak:
+        condition: service_started
+      observabilidad:
         condition: service_started
 
 volumes:
