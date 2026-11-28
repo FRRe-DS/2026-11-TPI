@@ -1,4 +1,7 @@
-from fastapi import Depends, FastAPI, HTTPException
+import logging
+import time
+
+from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -23,6 +26,23 @@ app.add_middleware(
 )
 
 app.include_router(api_router)
+
+logging.getLogger().setLevel(logging.INFO)
+logger = logging.getLogger("m7")
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    inicio = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception("%s %s -> 500", request.method, request.url.path)
+        raise
+    duracion_ms = (time.perf_counter() - inicio) * 1000
+    logger.info("%s %s -> %s (%.1f ms)", request.method, request.url.path,
+                response.status_code, duracion_ms)
+    return response
 
 
 @app.get("/health", tags=["Health"])
