@@ -33,6 +33,16 @@ jobs:
           python -m compileall -q backend
           python -m pytest -q
 
+      - name: Verificar sincronización OpenAPI (RNF-03)
+        run: python scripts/exportar_openapi.py --check
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Validar especificación OpenAPI con swagger-cli
+        run: npx --yes @apidevtools/swagger-cli validate docs/openapi.yml
+
       - name: Análisis estático de seguridad (SAST)
         run: |
           python -m pip install bandit

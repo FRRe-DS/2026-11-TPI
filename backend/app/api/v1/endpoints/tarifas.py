@@ -3,21 +3,35 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.schemas.tarifas import EstimacionRequest
+from app.schemas.tarifas import (
+    EstimacionRequest,
+    EstimacionResponse,
+    ParametroTarifaResponse,
+)
 from app.services.tarifas import calcular_estimacion_tarifa, obtener_todos_los_parametros
 
 router = APIRouter(prefix="/tarifas", tags=["Tarifas"])
 
 
-@router.get("/parametros")
+@router.get(
+    "/parametros",
+    response_model=List[ParametroTarifaResponse],
+    operation_id="obtenerParametrosTarifa",
+    summary="Obtener parámetros de tarificación",
+)
 def obtener_parametros(db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
     """Obtiene los parámetros actuales de tarificación configurados en la base de datos."""
     return obtener_todos_los_parametros(db)
 
 
-@router.post("/estimar")
+@router.post(
+    "/estimar",
+    response_model=EstimacionResponse,
+    operation_id="estimarTarifa",
+    summary="Estimar tarifa de un viaje",
+)
 def estimar_tarifa(
     datos: EstimacionRequest, db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
-    """Calcula la estimación de la tarifa según el tipo de vehículo, distancia y tiempo."""
+    """Calcula la estimación de la tarifa según el tipo de vehículo, distancia y tiempo (RF-7.1)."""
     return calcular_estimacion_tarifa(datos, db)
