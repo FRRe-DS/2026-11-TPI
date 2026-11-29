@@ -15,6 +15,14 @@ if str(BACKEND_DIR) not in sys.path:
 from app.db.session import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import ParametroTarifa  # noqa: E402
+from app.core.redis import establecer_cliente_redis_para_tests  # noqa: E402
+
+try:
+    import fakeredis
+
+    _FAKEREDIS_DISPONIBLE = True
+except ImportError:
+    _FAKEREDIS_DISPONIBLE = False
 
 # Base de datos SQLite en memoria para tests rápidos, aislados y reproducibles con SQLAlchemy ORM
 TEST_ENGINE = create_engine(
@@ -74,7 +82,16 @@ def client(db_session):
         yield db_session
 
     app.dependency_overrides[get_db] = _override_get_db
+
+    fake_redis_instance = None
+    if _FAKEREDIS_DISPONIBLE:
+        fake_redis_instance = fakeredis.FakeRedis(decode_responses=True)
+        establecer_cliente_redis_para_tests(fake_redis_instance)
+
     try:
         yield TestClient(app)
     finally:
         app.dependency_overrides.pop(get_db, None)
+        if fake_redis_instance is not None:
+            fake_redis_instance.flushall()
+            establecer_cliente_redis_para_tests(None)

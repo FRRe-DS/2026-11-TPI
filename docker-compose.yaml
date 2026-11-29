@@ -45,6 +45,19 @@ services:
       timeout: 5s
       retries: 10
 
+  # Caché y Estado Efímero (Redis - RNF-11)
+  redis:
+    image: redis:7-alpine
+    container_name: m7_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   # Observabilidad: Grafana + Prometheus + Loki + Tempo
   observabilidad:
     image: grafana/otel-lgtm:latest
@@ -72,6 +85,13 @@ services:
       DATABASE_URL: mysql+pymysql://${MYSQL_USER:-m7}:${MYSQL_PASSWORD:-admin}@db:3306/${MYSQL_DATABASE:-m7}
       KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
       AUTH_DISABLED: ${AUTH_DISABLED:-true}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
+      REDIS_TTL_PARAMETROS: ${REDIS_TTL_PARAMETROS:-300}
+      REDIS_TTL_IDEMPOTENCIA: ${REDIS_TTL_IDEMPOTENCIA:-86400}
       PASARELA_PAGO_URL: ${PASARELA_PAGO_URL:-}
       M4_UBICACION_URL: ${M4_UBICACION_URL:-}
       M6_VIAJES_URL: ${M6_VIAJES_URL:-}
@@ -91,6 +111,8 @@ services:
       OTEL_METRIC_EXPORT_INTERVAL: "5000"
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       keycloak:
         condition: service_started

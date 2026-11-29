@@ -14,6 +14,7 @@ from app.core.errors import (
     normalizar_o_generar_request_id,
 )
 from app.core.openapi import TAGS_METADATA, configurar_openapi
+from app.core.redis import verificar_redis_salud
 from app.db.session import get_db
 from app.schemas.health import HealthResponse
 
@@ -78,6 +79,12 @@ def health_check(db: Session = Depends(get_db)):
         db.execute(text("SELECT 1"))
     except SQLAlchemyError as exc:
         raise HTTPException(503, "La base de datos no está disponible") from exc
+
+    if settings.REDIS_ENABLED and not verificar_redis_salud():
+        logger.warning(
+            "Redis no está disponible temporalmente. El microservicio opera con degradación a MySQL."
+        )
+
     return {"status": "ok", "service": settings.PROJECT_NAME}
 
 
