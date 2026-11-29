@@ -211,6 +211,8 @@ paths:
           $ref: '#/components/responses/SinPermiso'
         '404':
           $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -296,6 +298,8 @@ paths:
           $ref: '#/components/responses/SinPermiso'
         '404':
           $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -340,6 +344,8 @@ paths:
           $ref: '#/components/responses/SinPermiso'
         '404':
           $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -462,10 +468,14 @@ paths:
               $ref: '#/components/headers/XRequestId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
         '401':
           $ref: '#/components/responses/NoAutenticado'
         '403':
           $ref: '#/components/responses/SinPermiso'
+        '409':
+          $ref: '#/components/responses/Conflicto'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
