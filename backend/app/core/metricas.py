@@ -1,0 +1,82 @@
+"""
+Métricas del Módulo 7 (OpenTelemetry).
+
+Se registran con la API de OpenTelemetry. Cuando la app corre con `opentelemetry-instrument`
+(como en la imagen Docker), se exportan por OTLP a Grafana junto con el resto de la telemetría.
+
+1. m7.tarifas.estimaciones       Cantidad de estimaciones de tarifa, por tipo de vehículo y resultado.
+2. m7.tarifas.calculo.duracion   Tiempo que tarda en calcularse una estimación de tarifa (ms).
+3. m7.pagos.operaciones          Operaciones de pago (autorización, captura, cargo de cancelación,
+                                 reintegro) por resultado: ok, idempotente o rechazado.
+"""
+import time
+from functools import wraps
+
+from fastapi import HTTPException
+from opentelemetry import metrics
+
+_meter = metrics.get_meter("m7.tarifas-pagos")
+
+estimaciones_tarifa = _meter.create_counter(
+    "m7.tarifas.estimaciones",
+    description="Estimaciones de tarifa solicitadas, por tipo de vehículo y resultado",
+)
+
+duracion_calculo_tarifa = _meter.create_histogram(
+    "m7.tarifas.calculo.duracion",
+    unit="ms",
+    description="Tiempo de cálculo de una estimación de tarifa",
+)
+
+operaciones_pago = _meter.create_counter(
+    "m7.pagos.operaciones",
+    description="Operaciones de pago por tipo de operación y resultado",
+)
+
+
+def medir_estimacion(fn):
+    """Cuenta cada estimación de tarifa y mide cuánto tarda en calcularse."""
+
+    @wraps(fn)
+    def wrapper(datos, *args, **kwargs):
+        inicio = time.perf_counter()
+        atributos = {"tipo_vehiculo": str(datos.tipo_vehiculo).lower(), "resultado": "ok"}
+        try:
+            return fn(datos, *args, **kwargs)
+        except HTTPException as exc:
+            atributos["resultado"] = "datos_invalidos" if exc.status_code == 400 else "sin_parametros"
+            raise
+        except Exception:
+            atributos["resultado"] = "error"
+            raise
+        finally:
+            estimaciones_tarifa.add(1, atributos)
+            duracion_calculo_tarifa.record((time.perf_counter() - inicio) * 1000, atributos)
+
+    return wrapper
+
+
+def medir_operacion_pago(operacion):
+    """Cuenta cada operación de pago según termine bien, sea un reintento idempotente o se rechace."""
+
+    def decorador(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            try:
+                respuesta = fn(*args, **kwargs)
+            except HTTPException as exc:
+                operaciones_pago.add(
+                    1, {"operacion": operacion, "resultado": "rechazado", "codigo": str(exc.detail)}
+                )
+                raise
+            except Exception:
+                operaciones_pago.add(1, {"operacion": operacion, "resultado": "error", "codigo": "M7_ERROR_INTERNO"})
+                raise
+            # Los servicios responden "... ya procesada/registrado" cuando la idempotency_key se repite
+            resultado = "idempotente" if " ya " in respuesta.get("mensaje", "") else "ok"
+            operaciones_pago.add(1, {"operacion": operacion, "resultado": resultado, "codigo": "OK"})
+            return respuesta
+
+        return wrapper
+
+    return decorador
