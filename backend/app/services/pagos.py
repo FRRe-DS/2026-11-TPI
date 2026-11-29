@@ -7,7 +7,9 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.clients.pasarela import pasarela_client
 from app.core.metricas import medir_operacion_pago
+from app.core.resiliencia import DependenciaNoDisponibleError
 from app.models.medios_pago import MedioPago
 from app.models.pagos import OperacionFinanciera, Pago
 from app.models.tarifas import ParametroTarifa
@@ -78,6 +80,18 @@ def autorizar_pago(datos: PagoAutorizarRequest, db: Session) -> Dict[str, Any]:
     pago_mismo_viaje = db.scalar(_query_bloquear_pago_por_viaje(datos.viaje_id))
     if pago_mismo_viaje:
         raise HTTPException(status_code=409, detail="M7_VIAJE_YA_TIENE_PAGO")
+
+    # 3b. Consultar pasarela externa con resiliencia (si PASARELA_PAGO_URL está configurada)
+    try:
+        pasarela_client.autorizar(
+            viaje_id=datos.viaje_id,
+            cliente_id=datos.cliente_id,
+            monto=datos.monto_estimado,
+            idempotency_key=datos.idempotency_key,
+        )
+    except DependenciaNoDisponibleError:
+        db.rollback()
+        raise
 
     # 4. Crear pago y operación financiera de forma atómica con manejo de race conditions
     pago_id = str(uuid.uuid4())
@@ -184,6 +198,17 @@ def capturar_pago(datos: PagoCapturarRequest, db: Session) -> Dict[str, Any]:
         if datos.monto_final is not None
         else float(pago.monto_estimado)
     )
+
+    # Confirmar captura contra pasarela externa (libera lock si la dependencia falla)
+    try:
+        pasarela_client.capturar(
+            pago_id=datos.pago_id,
+            monto_final=monto_final,
+            idempotency_key=datos.idempotency_key,
+        )
+    except DependenciaNoDisponibleError:
+        db.rollback()
+        raise
 
     # Transición atómica condicionada al estado válido (doble barrera junto con FOR UPDATE)
     resultado_update = db.execute(
@@ -394,6 +419,18 @@ def reintegrar_pago(datos: ReintegroRequest, db: Session) -> Dict[str, Any]:
 
     if float(datos.monto) < 0 or float(datos.monto) > saldo_disponible:
         raise HTTPException(status_code=400, detail="M7_MONTO_REINTEGRO_INVALIDO")
+
+    # Ejecutar reintegro contra pasarela externa (libera lock si la dependencia falla)
+    try:
+        pasarela_client.reintegrar(
+            pago_id=datos.pago_id,
+            monto=float(datos.monto),
+            motivo=datos.motivo,
+            idempotency_key=datos.idempotency_key,
+        )
+    except DependenciaNoDisponibleError:
+        db.rollback()
+        raise
 
     nuevo_total_reintegrado = round(monto_ya_reintegrado + float(datos.monto), 2)
     nuevo_estado = (

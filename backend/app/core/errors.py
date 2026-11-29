@@ -19,6 +19,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.resiliencia import DependenciaNoDisponibleError
+
 MEDIA_TYPE_PROBLEM = "application/problem+json"
 X_REQUEST_ID_REGEX = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
@@ -183,8 +185,25 @@ async def general_exception_handler(
     )
 
 
+async def dependencia_no_disponible_handler(
+    request: Request, exc: DependenciaNoDisponibleError
+) -> JSONResponse:
+    """Devuelve 503 RFC 9457 con Retry-After cuando falla una dependencia externa (RNF-13)."""
+    return crear_respuesta_problema(
+        request=request,
+        status=exc.status,
+        title=exc.title,
+        detail=exc.detail,
+        tipo=exc.tipo,
+        headers={"Retry-After": str(exc.retry_after)},
+    )
+
+
 def configurar_manejadores_errores(app: FastAPI) -> None:
     """Registra los manejadores de errores RFC 9457 en la instancia de FastAPI."""
+    app.add_exception_handler(
+        DependenciaNoDisponibleError, dependencia_no_disponible_handler
+    )
     app.add_exception_handler(StarletteHTTPException, starlette_http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(SQLAlchemyError, sqlalchemy_exception_handler)
