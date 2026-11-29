@@ -1,0 +1,93 @@
+name: Pruebas de carga k6 (Azure)
+
+# Se ejecuta a mano desde la pestaña Actions. k6 corre en el runner de GitHub,
+# separado de la API, que está desplegada en una VM de Azure.
+on:
+  workflow_dispatch:
+    inputs:
+      nivel:
+        description: "Nivel de carga"
+        type: choice
+        options: [A-base, B-intermedio, C-alto, D-extremo, todos]
+        default: A-base
+      base_url:
+        description: "URL de la API desplegada"
+        default: "http://40.67.154.145:8000"
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE_URL: ${{ inputs.base_url }}
+      # Métricas de k6 a Grafana Cloud (el header de autenticación es un secret del repo)
+      K6_OTEL_EXPORTER_PROTOCOL: http/protobuf
+      K6_OTEL_HTTP_EXPORTER_ENDPOINT: otlp-gateway-prod-sa-east-1.grafana.net:443
+      K6_OTEL_HTTP_EXPORTER_URL_PATH: /otlp/v1/metrics
+      K6_OTEL_HEADERS: ${{ secrets.GRAFANA_OTLP_HEADERS }}
+      K6_OTEL_METRIC_PREFIX: k6_
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verificar que la API responde
+        run: curl -fsS --max-time 10 "$BASE_URL/health"
+
+      - name: Ejecutar k6
+        run: |
+          set +e
+          mkdir -p k6/resultados
+          if [ "${{ inputs.nivel }}" = "todos" ]; then
+            niveles="A-base B-intermedio C-alto D-extremo"
+          else
+            niveles="${{ inputs.nivel }}"
+          fi
+          primero=1
+          for nivel in $niveles; do
+            case "$nivel" in
+              A-base) vus=50 ;; B-intermedio) vus=100 ;; C-alto) vus=500 ;; D-extremo) vus=1000 ;;
+            esac
+            if [ $primero -eq 0 ]; then
+              echo "Pausa de 60 s para que la API se estabilice"; sleep 60
+              curl -fsS --max-time 10 "$BASE_URL/health" || echo "::warning::La API no responde antes de $nivel"
+            fi
+            primero=0
+            echo "::group::Nivel $nivel ($vus VUs)"
+            docker run --rm --user "$(id -u):$(id -g)" \
+              -v "$PWD/k6:/scripts" \
+              -e BASE_URL -e K6_OTEL_EXPORTER_PROTOCOL -e K6_OTEL_HTTP_EXPORTER_ENDPOINT \
+              -e K6_OTEL_HTTP_EXPORTER_URL_PATH -e K6_OTEL_HEADERS -e K6_OTEL_METRIC_PREFIX \
+              -e VUS="$vus" -e NIVEL="$nivel-azure" \
+              grafana/k6:latest run -o opentelemetry /scripts/carga.js
+            codigo=$?
+            echo "::endgroup::"
+            # k6 devuelve 99 cuando no se cumplen los umbrales: es un resultado, no un error del workflow
+            if [ $codigo -eq 99 ]; then echo "::notice::$nivel: umbrales no cumplidos"; fi
+          done
+          exit 0
+
+      - name: Resumen de resultados
+        if: always()
+        run: |
+          {
+            echo "## Resultados k6 contra Azure"
+            echo
+            echo "| Nivel | Solicitudes/s | Mediana (ms) | p95 (ms) | p99 (ms) | Errores |"
+            echo "|---|---|---|---|---|---|"
+            for f in k6/resultados/*-azure.json; do
+              [ -f "$f" ] || continue
+              jq -r --arg n "$(basename "$f" .json)" '"| \($n) | \(.metrics.http_reqs.values.rate|.*10|round/10) | \(.metrics.http_req_duration.values.med|round) | \(.metrics.http_req_duration.values["p(95)"]|round) | \(.metrics.http_req_duration.values["p(99)"]|round) | \(.metrics.http_req_failed.values.rate*10000|round/100) % |"' "$f"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-k6-azure
+          path: k6/resultados/*-azure.json
+          if-no-files-found: warn
