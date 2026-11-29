@@ -14,8 +14,9 @@ from app.schemas.pagos import (
     PagoCapturarRequest,
     ReintegroRequest,
 )
+from app.core.metricas import medir_operacion_pago  
 
-
+@medir_operacion_pago("autorizacion")
 def autorizar_pago(datos: PagoAutorizarRequest, db: Session) -> Dict[str, Any]:
     # 1. Chequeo de idempotencia
     existente = db.scalar(
@@ -86,7 +87,7 @@ def autorizar_pago(datos: PagoAutorizarRequest, db: Session) -> Dict[str, Any]:
         "idempotency_key": datos.idempotency_key,
     }
 
-
+@medir_operacion_pago("captura")
 def capturar_pago(datos: PagoCapturarRequest, db: Session) -> Dict[str, Any]:
     # 1. Chequeo de idempotencia
     operacion_existente = db.scalar(
@@ -147,7 +148,7 @@ def capturar_pago(datos: PagoCapturarRequest, db: Session) -> Dict[str, Any]:
         "idempotency_key": datos.idempotency_key,
     }
 
-
+@medir_operacion_pago("cargo_cancelacion")
 def cancelar_pago(datos: CargoCancelacionRequest, db: Session) -> Dict[str, Any]:
     # 1. Chequeo de idempotencia
     operacion_existente = db.scalar(
@@ -205,7 +206,7 @@ def cancelar_pago(datos: CargoCancelacionRequest, db: Session) -> Dict[str, Any]
         "idempotency_key": datos.idempotency_key,
     }
 
-
+@medir_operacion_pago("reintegro")
 def reintegrar_pago(datos: ReintegroRequest, db: Session) -> Dict[str, Any]:
     # 1. Chequeo de idempotencia
     operacion_existente = db.scalar(
