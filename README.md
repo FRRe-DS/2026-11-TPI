@@ -92,6 +92,24 @@ pytest
 
 ---
 
+## 📄 Especificación OpenAPI Formal (RNF-03)
+
+El contrato OpenAPI 3.0.3 de M7 se encuentra versionado en [docs/openapi.yml](docs/openapi.yml), incluyendo:
+*   Schemas tipados de solicitud y respuesta para Tarifas, Pagos y Liquidaciones.
+*   Esquema de errores estándar **RFC 9457** (`application/problem+json` con `Problema`) y correlación mediante `X-Request-Id`.
+*   Declaración de seguridad JWT (Keycloak `ds-2026-realm`) y scopes por endpoint.
+
+### Regenerar y validar el contrato localmente
+Cada vez que modifiques endpoints o schemas en FastAPI, regenerá el archivo estático y validalo con la misma herramienta del repositorio central (`FRRe-DS/2026-TPI`):
+
+```bash
+python scripts/exportar_openapi.py
+python scripts/exportar_openapi.py --check
+npx --yes @apidevtools/swagger-cli validate docs/openapi.yml
+```
+
+---
+
 ## 🔒 Contratos de Seguridad (Scopes)
 Los endpoints protegidos requieren tokens JWT emitidos por Keycloak con los siguientes permisos según el dominio:
 *   `tarifas:read` / `tarifas:write`
