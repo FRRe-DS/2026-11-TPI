@@ -110,6 +110,16 @@ npx --yes @apidevtools/swagger-cli validate docs/openapi.yml
 
 ---
 
+---
+
+## 📨 Catálogo de Eventos Común (RNF-03.1)
+
+El contrato de comunicación asíncrona de M7 se encuentra documentado en [docs/catalogo-eventos.md](docs/catalogo-eventos.md), detallando:
+*   Formato estándar de mensajes (*Envelope* JSON en `snake_case` con `event_id`, `correlation_id` e `idempotency_key`).
+*   Eventos emitidos por M7 hacia otros módulos (`pago.autorizado`, `pago.capturado`, `pago.fallido`, `cargo_cancelacion.registrado`, `pago.reintegrado` y `liquidacion.generada`).
+*   Eventos externos consumidos desde M6/M9 (`viaje.finalizado` y `viaje.cancelado`).
+
+
 ## 🔒 Contratos de Seguridad (Scopes)
 Los endpoints protegidos requieren tokens JWT emitidos por Keycloak con los siguientes permisos según el dominio:
 *   `tarifas:read` / `tarifas:write`
