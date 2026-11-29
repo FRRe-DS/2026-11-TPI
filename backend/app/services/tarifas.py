@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models.tarifas import ParametroTarifa
 from app.schemas.tarifas import EstimacionRequest
-
+from app.core.metricas import medir_estimacion  
 
 def validar_datos_estimacion(datos: EstimacionRequest) -> List[Dict[str, str]]:
     errores = []
@@ -38,7 +38,7 @@ def obtener_todos_los_parametros(db: Session) -> List[Dict[str, Any]]:
     parametros = db.scalars(select(ParametroTarifa)).all()
     return [p.to_dict() for p in parametros]
 
-
+@medir_estimacion   
 def calcular_estimacion_tarifa(datos: EstimacionRequest, db: Session) -> Dict[str, Any]:
     errores = validar_datos_estimacion(datos)
     if errores:
