@@ -318,7 +318,7 @@ def test_capturas_concurrentes_solo_una_gana(tmp_path):
                         ),
                         s,
                     )
-                    return ("ok", resp["mensaje"])
+                    return ("ok", resp["mensaje"], None)
                 except HTTPException as exc:
                     return ("error", exc.status_code, exc.detail)
 
