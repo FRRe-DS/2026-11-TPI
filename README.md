@@ -119,6 +119,16 @@ El contrato de comunicación asíncrona de M7 se encuentra documentado en [docs/
 *   Eventos emitidos por M7 hacia otros módulos (`pago.autorizado`, `pago.capturado`, `pago.fallido`, `cargo_cancelacion.registrado`, `pago.reintegrado` y `liquidacion.generada`).
 *   Eventos externos consumidos desde M6/M9 (`viaje.finalizado` y `viaje.cancelado`).
 
+## 🛡️ Resiliencia Activa (RNF-13)
+
+Las llamadas a dependencias externas (como la pasarela de pagos en `backend/app/clients/pasarela.py`) utilizan `backend/app/core/resiliencia.py` con:
+*   **Timeouts configurables** (`HTTP_TIMEOUT_SEGUNDOS`, por defecto `2.0` s) sin bloqueos indefinidos.
+*   **Reintentos limitados con backoff exponencial** (`HTTP_MAX_REINTENTOS=3`, `HTTP_BACKOFF_BASE_SEGUNDOS=0.2`) únicamente ante errores transitorios (`Timeout`, errores de red, HTTP `429`/`5xx`), propagando `Idempotency-Key`.
+*   **Circuit Breaker** (`CIRCUIT_BREAKER_FALLOS_MAX=5`, `CIRCUIT_BREAKER_RESET_SEGUNDOS=30.0`) con estados `CLOSED -> OPEN -> HALF_OPEN -> CLOSED`.
+*   **Respuesta explícita ante indisponibilidad:** HTTP `503` en formato RFC 9457 (`application/problem+json`) con encabezado `Retry-After` y rollback transaccional limpio.
+*   Si `PASARELA_PAGO_URL` se deja vacía, M7 opera en modo simulado local.
+
+---
 
 ## 🔒 Contratos de Seguridad (Scopes)
 Los endpoints protegidos requieren tokens JWT emitidos por Keycloak con los siguientes permisos según el dominio:
