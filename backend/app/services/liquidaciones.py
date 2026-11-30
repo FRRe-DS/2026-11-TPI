@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.rabbitmq import publicar_evento
 from app.models.liquidaciones import Liquidacion
 from app.models.pagos import Pago
 from app.schemas.liquidaciones import LiquidacionRequest
@@ -141,6 +142,23 @@ def crear_liquidacion(datos: LiquidacionRequest, db: Session) -> Dict[str, Any]:
         ) from exc
 
     db.refresh(liquidacion)
+
+    publicar_evento(
+        event_type="liquidacion.generada",
+        data={
+            "liquidacion_id": liquidacion.id,
+            "conductor_id": liquidacion.conductor_id,
+            "desde": liquidacion.desde.isoformat(),
+            "hasta": liquidacion.hasta.isoformat(),
+            "cantidad_viajes": liquidacion.cantidad_viajes,
+            "bruto": float(liquidacion.bruto),
+            "comision": float(liquidacion.comision),
+            "neto": float(liquidacion.neto),
+            "moneda": "ARS",
+            "estado": liquidacion.estado,
+        },
+        idempotency_key=datos.idempotency_key,
+    )
 
     return {
         "mensaje": "Liquidación creada",

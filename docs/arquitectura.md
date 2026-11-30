@@ -23,6 +23,7 @@ flowchart TB
         API["m7_fastapi\n(Python 3.11 · FastAPI / Uvicorn · Puerto 8000)\nAPI REST, lógica de negocio y telemetría"]
         DB[("mysql_m7_pagos\n(MySQL 8.0 · Puerto 3306)\nEsquema aislado 'm7'")]
         Redis[("m7_redis\n(Redis 7 Alpine · Puerto 6379)\nCaché de tarifas y short-circuit de idempotencia (RNF-11)")]
+        MQ["m7_rabbitmq\n(RabbitMQ 3 Alpine · Puertos 5672 / 15672)\nBroker AMQP · Exchange: transporte.eventos (RNF-10)"]
         Obs["m7_observabilidad\n(grafana/otel-lgtm · Puertos 3000 / 4317 / 4318)\nOTel Collector · Tempo · Prometheus · Loki · Grafana"]
     end
 
@@ -33,6 +34,8 @@ flowchart TB
     API -.->|"Validación JWT / JWKS (previsto TP2; hoy AUTH_DISABLED)"| Keycloak
     API -->|"SQLAlchemy 2 + PyMySQL (TCP 3306)"| DB
     API -->|"redis-py (TCP 6379)"| Redis
+    API -->|"pika AMQP (TCP 5672)"| MQ
+    MQ -.->|"Eventos asíncronos (pago.capturado -> M8 Comprobantes PDF)"| Modulos
     API -->|"OTLP gRPC / HTTP (Trazas, Métricas, Logs)"| Obs
 ```
 
@@ -51,6 +54,7 @@ flowchart TB
         Errors["errors.py\n(RFC 9457 application/problem+json)"]
         Metricas["metricas.py\n(Contadores e histogramas OTel)"]
         RedisCore["redis.py\n(Caché seguro y fallback RNF-11)"]
+        MQCore["rabbitmq.py\n(Publicador resiliente RNF-10)"]
         OpenAPI["openapi.py\n(Metadatos y esquema OpenAPI)"]
     end
 
@@ -249,3 +253,4 @@ sequenceDiagram
 | [ADR-003](./adr/003-idempotencia-operaciones-financieras.md) | Control de idempotencia y concurrencia (`FOR UPDATE`) en BD | Aceptado |
 | [ADR-004](./adr/004-observabilidad-opentelemetry.md) | Observabilidad con OpenTelemetry y stack `grafana/otel-lgtm` | Aceptado |
 | [ADR-005](./adr/005-cache-redis-rnf11.md) | Estrategia de Caché y Estado Efímero con Redis (RNF-11) | Aceptado |
+| [ADR-006](./adr/006-mensajeria-rabbitmq-rnf10.md) | Mensajería Asíncrona con RabbitMQ y Catálogo de Eventos (RNF-10) | Aceptado |

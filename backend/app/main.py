@@ -14,6 +14,7 @@ from app.core.errors import (
     normalizar_o_generar_request_id,
 )
 from app.core.openapi import TAGS_METADATA, configurar_openapi
+from app.core.rabbitmq import verificar_rabbitmq_salud
 from app.core.redis import verificar_redis_salud
 from app.core.trazabilidad import (
     configurar_logging_json,
@@ -123,6 +124,11 @@ def health_check(db: Session = Depends(get_db)):
     if settings.REDIS_ENABLED and not verificar_redis_salud():
         logger.warning(
             "Redis no está disponible temporalmente. El microservicio opera con degradación a MySQL."
+        )
+
+    if settings.RABBITMQ_ENABLED and not verificar_rabbitmq_salud():
+        logger.warning(
+            "RabbitMQ no está disponible temporalmente. Los eventos asíncronos degradarán con logging de alerta."
         )
 
     return {"status": "ok", "service": settings.PROJECT_NAME}
