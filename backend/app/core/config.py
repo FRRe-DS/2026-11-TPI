@@ -41,5 +41,18 @@ class Settings:
         os.getenv("CIRCUIT_BREAKER_RESET_SEGUNDOS", "30.0")
     )
 
+    # Redis / Caché y Estado Efímero (RNF-11)
+    REDIS_HOST: str = os.getenv("REDIS_HOST", "localhost")
+    REDIS_PORT: int = int(os.getenv("REDIS_PORT", "6379"))
+    REDIS_DB: int = int(os.getenv("REDIS_DB", "0"))
+    REDIS_PASSWORD: str = os.getenv("REDIS_PASSWORD", "").strip()
+    REDIS_ENABLED: bool = os.getenv("REDIS_ENABLED", "true").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    REDIS_TTL_PARAMETROS: int = int(os.getenv("REDIS_TTL_PARAMETROS", "300"))
+    REDIS_TTL_IDEMPOTENCIA: int = int(os.getenv("REDIS_TTL_IDEMPOTENCIA", "86400"))
+
 
 settings = Settings()
