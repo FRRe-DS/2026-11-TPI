@@ -25,10 +25,14 @@ class Settings:
     M7_CLIENT_SECRET: str = os.getenv("M7_CLIENT_SECRET", "")
     KEYCLOAK_URL: str = os.getenv("KEYCLOAK_URL", "http://localhost:8080").rstrip("/")
     KEYCLOAK_REALM: str = os.getenv("KEYCLOAK_REALM", "ds-2026-realm")
-    KEYCLOAK_ISSUER: str = os.getenv("KEYCLOAK_ISSUER", f"{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}")
+    KEYCLOAK_ISSUER_URI: str = os.getenv("KEYCLOAK_ISSUER_URI", "").strip().rstrip("/")
+    KEYCLOAK_ISSUER: str = os.getenv(
+        "KEYCLOAK_ISSUER",
+        f"{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}",
+    )
     KEYCLOAK_CERTS_URL: str = os.getenv(
         "KEYCLOAK_CERTS_URL",
-        f"{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/certs",
+        f"{KEYCLOAK_ISSUER_URI or f'{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}'}/protocol/openid-connect/certs",
     )
     KEYCLOAK_AUDIENCE: str = os.getenv("KEYCLOAK_AUDIENCE", "").strip()
     KEYCLOAK_ALGORITHM: str = os.getenv("KEYCLOAK_ALGORITHM", "RS256")

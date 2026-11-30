@@ -272,3 +272,38 @@ def test_auth_disabled_permite_acceso_transparente(client):
         assert resp.status_code == 200
     finally:
         settings.AUTH_DISABLED = prev_auth
+
+
+def test_multiples_emisores_docker_y_localhost_aceptados(client):
+    """En Docker Compose se aceptan tokens emitidos desde localhost:8080 (Swagger) y keycloak:8080 (red interna)."""
+    prev_auth = settings.AUTH_DISABLED
+    prev_iss = settings.KEYCLOAK_ISSUER
+    try:
+        settings.AUTH_DISABLED = False
+        settings.KEYCLOAK_ISSUER = (
+            "http://localhost:8080/realms/ds-2026-realm,"
+            "http://keycloak:8080/realms/ds-2026-realm"
+        )
+        for emisor in (
+            "http://localhost:8080/realms/ds-2026-realm",
+            "http://keycloak:8080/realms/ds-2026-realm",
+        ):
+            token = _crear_token_jwt(scopes=["tarifas:read"], issuer=emisor)
+            resp = client.get(
+                "/tarifas/parametros",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert resp.status_code == 200
+
+        token_otro = _crear_token_jwt(
+            scopes=["tarifas:read"],
+            issuer="http://otro-servidor:8080/realms/otro",
+        )
+        resp_401 = client.get(
+            "/tarifas/parametros",
+            headers={"Authorization": f"Bearer {token_otro}"},
+        )
+        assert resp_401.status_code == 401
+    finally:
+        settings.AUTH_DISABLED = prev_auth
+        settings.KEYCLOAK_ISSUER = prev_iss

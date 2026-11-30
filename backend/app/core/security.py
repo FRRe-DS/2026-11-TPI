@@ -87,9 +87,22 @@ def extraer_alcances(payload: Dict[str, Any]) -> Set[str]:
     return alcances
 
 
+def obtener_emisores_validos() -> List[str]:
+    """Construye la lista de emisores (iss) aceptados (soporta host local y red Docker)."""
+    emisores: List[str] = []
+    for raw in (settings.KEYCLOAK_ISSUER, getattr(settings, "KEYCLOAK_ISSUER_URI", "")):
+        if raw:
+            for item in raw.split(","):
+                limpio = item.strip().rstrip("/")
+                if limpio and limpio not in emisores:
+                    emisores.append(limpio)
+    return emisores
+
+
 def decodificar_token(token: str) -> Dict[str, Any]:
     """Decodifica y valida la firma, expiración y claims de un token JWT."""
     clave = resolver_clave_firma(token)
+    emisores_validos = obtener_emisores_validos()
 
     opciones = {
         "verify_signature": True,
@@ -97,7 +110,7 @@ def decodificar_token(token: str) -> Dict[str, Any]:
         "verify_nbf": True,
         "verify_iat": True,
         "verify_aud": bool(settings.KEYCLOAK_AUDIENCE),
-        "verify_iss": bool(settings.KEYCLOAK_ISSUER),
+        "verify_iss": bool(emisores_validos),
     }
 
     kwargs: Dict[str, Any] = {
@@ -106,8 +119,8 @@ def decodificar_token(token: str) -> Dict[str, Any]:
     }
     if settings.KEYCLOAK_AUDIENCE:
         kwargs["audience"] = settings.KEYCLOAK_AUDIENCE
-    if settings.KEYCLOAK_ISSUER:
-        kwargs["issuer"] = settings.KEYCLOAK_ISSUER
+    if emisores_validos:
+        kwargs["issuer"] = emisores_validos
 
     try:
         payload = jwt.decode(token, clave, **kwargs)
