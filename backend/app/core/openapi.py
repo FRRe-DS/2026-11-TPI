@@ -225,7 +225,7 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
             "in": "header",
             "required": False,
             "description": (
-                "Identificador de correlación (1 a 128 caracteres: letras, números, `.`, `_`, `-`). "
+                "Identificador único de solicitud (1 a 128 caracteres: letras, números, `.`, `_`, `-`). "
                 "Si se omite o es inválido, M7 genera un UUIDv4 y lo devuelve en la respuesta."
             ),
             "schema": {
@@ -234,12 +234,36 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
                 "maxLength": 128,
                 "pattern": "^[A-Za-z0-9._-]{1,128}$",
             },
-        }
+        },
+        "XCorrelationId": {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": False,
+            "description": (
+                "Identificador de correlación distribuida propagado en logs JSON, trazas OpenTelemetry "
+                "y llamadas salientes (RNF-14). Si se omite, adopta el valor de `X-Request-Id`."
+            ),
+            "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9._-]{1,128}$",
+            },
+        },
     }
 
     components["headers"] = {
         "XRequestId": {
-            "description": "Identificador de correlación devuelto en toda respuesta de M7.",
+            "description": "Identificador único de solicitud devuelto en toda respuesta de M7.",
+            "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9._-]{1,128}$",
+            },
+        },
+        "XCorrelationId": {
+            "description": "Identificador de correlación distribuida devuelto en toda respuesta de M7 (RNF-14).",
             "schema": {
                 "type": "string",
                 "minLength": 1,
@@ -258,7 +282,8 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
 
     def _resp_problema(descripcion: str, incluir_retry_after: bool = False) -> Dict[str, Any]:
         headers: Dict[str, Any] = {
-            "X-Request-Id": {"$ref": "#/components/headers/XRequestId"}
+            "X-Request-Id": {"$ref": "#/components/headers/XRequestId"},
+            "X-Correlation-ID": {"$ref": "#/components/headers/XCorrelationId"},
         }
         if incluir_retry_after:
             headers["Retry-After"] = {"$ref": "#/components/headers/RetryAfter"}
@@ -300,12 +325,14 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
         ),
     }
 
-    # Enriquecer cada operación con X-Request-Id, security scopes y respuestas estándar RFC 9457
+    # Enriquecer cada operación con X-Request-Id, X-Correlation-ID, security scopes y respuestas RFC 9457
     metodos_http = {"get", "post", "put", "patch", "delete", "options", "head"}
     for path_item in esquema.get("paths", {}).values():
         path_params = path_item.setdefault("parameters", [])
         if {"$ref": "#/components/parameters/XRequestId"} not in path_params:
             path_params.append({"$ref": "#/components/parameters/XRequestId"})
+        if {"$ref": "#/components/parameters/XCorrelationId"} not in path_params:
+            path_params.append({"$ref": "#/components/parameters/XCorrelationId"})
 
         for metodo, operacion in path_item.items():
             if metodo not in metodos_http or not isinstance(operacion, dict):
@@ -325,12 +352,15 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
 
             responses = operacion.setdefault("responses", {})
 
-            # Agregar X-Request-Id a respuestas exitosas (2xx)
+            # Agregar X-Request-Id y X-Correlation-ID a respuestas exitosas (2xx)
             for status_code, resp_obj in responses.items():
                 if status_code.startswith("2") and isinstance(resp_obj, dict) and "$ref" not in resp_obj:
                     resp_headers = resp_obj.setdefault("headers", {})
                     resp_headers.setdefault(
                         "X-Request-Id", {"$ref": "#/components/headers/XRequestId"}
+                    )
+                    resp_headers.setdefault(
+                        "X-Correlation-ID", {"$ref": "#/components/headers/XCorrelationId"}
                     )
 
             # Reemplazar 422 por defecto de FastAPI por la respuesta estándar RFC 9457

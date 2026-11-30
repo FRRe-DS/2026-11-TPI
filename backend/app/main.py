@@ -15,8 +15,17 @@ from app.core.errors import (
 )
 from app.core.openapi import TAGS_METADATA, configurar_openapi
 from app.core.redis import verificar_redis_salud
+from app.core.trazabilidad import (
+    configurar_logging_json,
+    establecer_contexto_correlacion,
+    limpiar_contexto_correlacion,
+    normalizar_o_generar_correlation_id,
+)
 from app.db.session import get_db
 from app.schemas.health import HealthResponse
+
+configurar_logging_json(logging.INFO)
+logger = logging.getLogger("m7")
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -37,33 +46,64 @@ configurar_manejadores_errores(app)
 app.include_router(api_router)
 configurar_openapi(app)
 
-logging.getLogger().setLevel(logging.INFO)
-logger = logging.getLogger("m7")
-
 
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     request_id = normalizar_o_generar_request_id(request.headers.get("X-Request-Id"))
+    correlation_id = normalizar_o_generar_correlation_id(
+        request.headers.get("X-Correlation-ID"),
+        fallback=request_id,
+    )
+    viaje_id = request.headers.get("X-Viaje-Id") or request.query_params.get("viaje_id")
+    reserva_id = request.headers.get("X-Reserva-Id") or request.query_params.get(
+        "reserva_id"
+    )
+
     request.state.request_id = request_id
+    request.state.correlation_id = correlation_id
+    tokens = establecer_contexto_correlacion(
+        correlation_id=correlation_id,
+        request_id=request_id,
+        viaje_id=viaje_id,
+        reserva_id=reserva_id,
+    )
+
     inicio = time.perf_counter()
     try:
-        response = await call_next(request)
-    except Exception:
-        logger.exception(
-            "[%s] %s %s -> 500", request_id, request.method, request.url.path
+        try:
+            response = await call_next(request)
+        except Exception:
+            duracion_ms = round((time.perf_counter() - inicio) * 1000, 2)
+            logger.exception(
+                "Error no controlado en solicitud HTTP",
+                extra={
+                    "http_method": request.method,
+                    "http_path": request.url.path,
+                    "status_code": 500,
+                    "duration_ms": duracion_ms,
+                },
+            )
+            raise
+
+        response.headers["X-Request-Id"] = request_id
+        response.headers["X-Correlation-ID"] = correlation_id
+        duracion_ms = round((time.perf_counter() - inicio) * 1000, 2)
+        logger.info(
+            "%s %s -> %s (%.2f ms)",
+            request.method,
+            request.url.path,
+            response.status_code,
+            duracion_ms,
+            extra={
+                "http_method": request.method,
+                "http_path": request.url.path,
+                "status_code": response.status_code,
+                "duration_ms": duracion_ms,
+            },
         )
-        raise
-    response.headers["X-Request-Id"] = request_id
-    duracion_ms = (time.perf_counter() - inicio) * 1000
-    logger.info(
-        "[%s] %s %s -> %s (%.1f ms)",
-        request_id,
-        request.method,
-        request.url.path,
-        response.status_code,
-        duracion_ms,
-    )
-    return response
+        return response
+    finally:
+        limpiar_contexto_correlacion(tokens)
 
 
 @app.get(
