@@ -24,20 +24,56 @@
   ],
   "title": "M7 - Pruebas de carga y observabilidad",
   "uid": "m7-carga",
-  "tags": ["m7", "k6", "grupo11"],
+  "tags": ["m7", "k6", "grupo11", "grupo06"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 4,
   "editable": true,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
     "to": "now"
   },
+  "templating": {
+    "list": [
+      {
+        "name": "servicio",
+        "label": "Servicio API",
+        "description": "Módulo M7 que se muestra: Grupo 11 (m7-pagos) o Grupo 06 (m7-grupo06).",
+        "type": "custom",
+        "query": "Grupo 11 : m7-pagos,Grupo 06 : m7-grupo06",
+        "current": { "selected": true, "text": "Grupo 11", "value": "m7-pagos" },
+        "options": [
+          { "selected": true, "text": "Grupo 11", "value": "m7-pagos" },
+          { "selected": false, "text": "Grupo 06", "value": "m7-grupo06" }
+        ],
+        "multi": false,
+        "includeAll": false,
+        "hide": 0
+      },
+      {
+        "name": "servicio_k6",
+        "label": "Servicio k6",
+        "description": "Origen de las métricas de k6: k6 (Grupo 11), k6-grupo06 (Grupo 06) o todos.",
+        "type": "custom",
+        "query": "Grupo 11 : k6,Grupo 06 : k6-grupo06",
+        "current": { "selected": true, "text": "Grupo 11", "value": "k6" },
+        "options": [
+          { "selected": false, "text": "All", "value": "$__all" },
+          { "selected": true, "text": "Grupo 11", "value": "k6" },
+          { "selected": false, "text": "Grupo 06", "value": "k6-grupo06" }
+        ],
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "hide": 0
+      }
+    ]
+  },
   "panels": [
     {
       "type": "row",
-      "title": "Métricas propias del módulo M7",
+      "title": "Métricas propias del módulo M7 (solo Grupo 11)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -70,7 +106,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (tipo_vehiculo, resultado) (rate(m7_tarifas_estimaciones_total{service_name=\"m7-pagos\"}[1m])) * 60",
+          "expr": "sum by (tipo_vehiculo, resultado) (rate(m7_tarifas_estimaciones_total{service_name=\"$servicio\"}[1m])) * 60",
           "legendFormat": "{{tipo_vehiculo}} · {{resultado}}"
         }
       ],
@@ -107,7 +143,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(m7_tarifas_calculo_duracion_milliseconds_bucket{service_name=\"m7-pagos\"}[1m])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(m7_tarifas_calculo_duracion_milliseconds_bucket{service_name=\"$servicio\"}[1m])))",
           "legendFormat": "p50"
         },
         {
@@ -116,7 +152,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(m7_tarifas_calculo_duracion_milliseconds_bucket{service_name=\"m7-pagos\"}[1m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(m7_tarifas_calculo_duracion_milliseconds_bucket{service_name=\"$servicio\"}[1m])))",
           "legendFormat": "p95"
         }
       ],
@@ -153,7 +189,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (operacion, resultado) (rate(m7_pagos_operaciones_total{service_name=\"m7-pagos\"}[1m])) * 60",
+          "expr": "sum by (operacion, resultado) (rate(m7_pagos_operaciones_total{service_name=\"$servicio\"}[1m])) * 60",
           "legendFormat": "{{operacion}} · {{resultado}}"
         }
       ],
@@ -190,7 +226,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "100 * sum(increase(m7_pagos_operaciones_total{service_name=\"m7-pagos\", resultado=\"rechazado\"}[$__range])) / sum(increase(m7_pagos_operaciones_total{service_name=\"m7-pagos\"}[$__range]))",
+          "expr": "100 * sum(increase(m7_pagos_operaciones_total{service_name=\"$servicio\", resultado=\"rechazado\"}[$__range])) / sum(increase(m7_pagos_operaciones_total{service_name=\"$servicio\"}[$__range]))",
           "legendFormat": "rechazadas"
         }
       ],
@@ -260,7 +296,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(k6_vus)",
+          "expr": "sum(k6_vus{service_name=~\"$servicio_k6\"})",
           "legendFormat": "VUs"
         }
       ],
@@ -303,7 +339,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (nivel) (rate(k6_http_reqs_total[30s]))",
+          "expr": "sum by (nivel) (rate(k6_http_reqs_total{service_name=~\"$servicio_k6\"}[30s]))",
           "legendFormat": "{{nivel}}"
         }
       ],
@@ -339,7 +375,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "100 * sum by (nivel) (rate(k6_http_reqs_total{expected_response=\"false\"}[30s])) / sum by (nivel) (rate(k6_http_reqs_total[30s]))",
+          "expr": "100 * sum by (nivel) (rate(k6_http_reqs_total{expected_response=\"false\", service_name=~\"$servicio_k6\"}[30s])) / sum by (nivel) (rate(k6_http_reqs_total{service_name=~\"$servicio_k6\"}[30s]))",
           "legendFormat": "{{nivel}}"
         }
       ],
@@ -393,7 +429,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.50, sum by (le, nivel) (rate(k6_http_req_duration_milliseconds_bucket[30s])))",
+          "expr": "histogram_quantile(0.50, sum by (le, nivel) (rate(k6_http_req_duration_milliseconds_bucket{service_name=~\"$servicio_k6\"}[30s])))",
           "legendFormat": "p50 {{nivel}}"
         },
         {
@@ -402,7 +438,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, nivel) (rate(k6_http_req_duration_milliseconds_bucket[30s])))",
+          "expr": "histogram_quantile(0.95, sum by (le, nivel) (rate(k6_http_req_duration_milliseconds_bucket{service_name=~\"$servicio_k6\"}[30s])))",
           "legendFormat": "p95 {{nivel}}"
         },
         {
@@ -411,7 +447,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.99, sum by (le, nivel) (rate(k6_http_req_duration_milliseconds_bucket[30s])))",
+          "expr": "histogram_quantile(0.99, sum by (le, nivel) (rate(k6_http_req_duration_milliseconds_bucket{service_name=~\"$servicio_k6\"}[30s])))",
           "legendFormat": "p99 {{nivel}}"
         }
       ],
@@ -476,7 +512,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (http_status_code) (rate(http_server_duration_milliseconds_count{service_name=\"m7-pagos\"}[30s]))",
+          "expr": "sum by (http_status_code) (rate(http_server_duration_milliseconds_count{service_name=\"$servicio\"}[30s])) or label_replace(sum by (http_response_status_code) (rate(http_server_request_duration_seconds_count{service_name=\"$servicio\"}[30s])), \"http_status_code\", \"$1\", \"http_response_status_code\", \"(.*)\")",
           "legendFormat": "HTTP {{http_status_code}}"
         }
       ],
@@ -512,7 +548,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket{service_name=\"m7-pagos\"}[30s])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket{service_name=\"$servicio\"}[30s]))) or 1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"$servicio\"}[30s])))",
           "legendFormat": "p95 API"
         }
       ],
@@ -564,7 +600,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "{__name__=~\"process_.*cpu_utilization.*\", service_name=\"m7-pagos\"}",
+          "expr": "{__name__=~\"process_.*cpu_utilization.*\", service_name=\"$servicio\"}",
           "legendFormat": "{{__name__}}"
         }
       ],
@@ -601,7 +637,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "{__name__=~\"process_.*memory.*_bytes\", __name__!~\".*virtual.*\", type!=\"vms\", service_name=\"m7-pagos\"}",
+          "expr": "{__name__=~\"process_.*memory.*_bytes\", __name__!~\".*virtual.*\", type!=\"vms\", service_name=\"$servicio\"}",
           "legendFormat": "{{__name__}} {{type}}"
         }
       ],
@@ -650,7 +686,7 @@
             "type": "loki",
             "uid": "${DS_LOKI}"
           },
-          "expr": "{service_name=\"m7-pagos\"} |= \"->\""
+          "expr": "{service_name=\"$servicio\"}"
         }
       ],
       "options": {
@@ -682,7 +718,7 @@
             "uid": "${DS_TEMPO}"
           },
           "queryType": "traceql",
-          "query": "{resource.service.name=\"m7-pagos\"}",
+          "query": "{resource.service.name=\"$servicio\"}",
           "limit": 20,
           "tableType": "traces"
         }
