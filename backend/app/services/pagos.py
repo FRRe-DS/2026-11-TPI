@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.clients.pasarela import pasarela_client
 from app.core.metricas import medir_operacion_pago
 from app.core.resiliencia import DependenciaNoDisponibleError
+from app.core.trazabilidad import registrar_entidades_correlacion
 from app.models.medios_pago import MedioPago
 from app.models.pagos import OperacionFinanciera, Pago
 from app.models.tarifas import ParametroTarifa
@@ -61,6 +62,7 @@ def _query_bloquear_pago_por_viaje(viaje_id: str):
 
 @medir_operacion_pago("autorizacion")
 def autorizar_pago(datos: PagoAutorizarRequest, db: Session) -> Dict[str, Any]:
+    registrar_entidades_correlacion(viaje_id=datos.viaje_id)
     # 1. Chequeo rápido de idempotencia
     existente = _obtener_operacion_idempotente(db, datos.idempotency_key)
     if existente:
@@ -177,6 +179,7 @@ def capturar_pago(datos: PagoCapturarRequest, db: Session) -> Dict[str, Any]:
     pago = db.scalar(_query_bloquear_pago(datos.pago_id))
     if not pago:
         raise HTTPException(status_code=404, detail="M7_PAGO_NO_ENCONTRADO")
+    registrar_entidades_correlacion(viaje_id=pago.viaje_id)
 
     # 3. Re-chequeo de idempotencia bajo el bloqueo (doble verificación tras esperar lock)
     operacion_existente = _obtener_operacion_idempotente(db, datos.idempotency_key)
@@ -285,6 +288,7 @@ def cancelar_pago(datos: CargoCancelacionRequest, db: Session) -> Dict[str, Any]
     pago = db.scalar(_query_bloquear_pago(datos.pago_id))
     if not pago:
         raise HTTPException(status_code=404, detail="M7_PAGO_NO_ENCONTRADO")
+    registrar_entidades_correlacion(viaje_id=pago.viaje_id)
 
     # 3. Re-chequeo de idempotencia bajo el bloqueo
     operacion_existente = _obtener_operacion_idempotente(db, datos.idempotency_key)
@@ -387,6 +391,7 @@ def reintegrar_pago(datos: ReintegroRequest, db: Session) -> Dict[str, Any]:
     pago = db.scalar(_query_bloquear_pago(datos.pago_id))
     if not pago:
         raise HTTPException(status_code=404, detail="M7_PAGO_NO_ENCONTRADO")
+    registrar_entidades_correlacion(viaje_id=pago.viaje_id)
 
     # 3. Re-chequeo de idempotencia bajo el bloqueo
     operacion_existente = _obtener_operacion_idempotente(db, datos.idempotency_key)
@@ -479,6 +484,7 @@ def reintegrar_pago(datos: ReintegroRequest, db: Session) -> Dict[str, Any]:
 
 
 def obtener_pago_por_viaje(viaje_id: str, db: Session) -> Dict[str, Any]:
+    registrar_entidades_correlacion(viaje_id=viaje_id)
     pago = db.scalar(select(Pago).where(Pago.viaje_id == viaje_id))
     if not pago:
         raise HTTPException(status_code=404, detail="M7_PAGO_NO_ENCONTRADO")
@@ -486,6 +492,7 @@ def obtener_pago_por_viaje(viaje_id: str, db: Session) -> Dict[str, Any]:
 
 
 def obtener_historial_financiero(viaje_id: str, db: Session) -> List[Dict[str, Any]]:
+    registrar_entidades_correlacion(viaje_id=viaje_id)
     pago = db.scalar(select(Pago).where(Pago.viaje_id == viaje_id))
     if not pago:
         raise HTTPException(status_code=404, detail="M7_PAGO_NO_ENCONTRADO")
