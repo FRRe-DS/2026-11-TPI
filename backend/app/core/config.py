@@ -41,5 +41,31 @@ class Settings:
         os.getenv("CIRCUIT_BREAKER_RESET_SEGUNDOS", "30.0")
     )
 
+    # Redis / Caché y Estado Efímero (RNF-11)
+    REDIS_HOST: str = os.getenv("REDIS_HOST", "localhost")
+    REDIS_PORT: int = int(os.getenv("REDIS_PORT", "6379"))
+    REDIS_DB: int = int(os.getenv("REDIS_DB", "0"))
+    REDIS_PASSWORD: str = os.getenv("REDIS_PASSWORD", "").strip()
+    REDIS_ENABLED: bool = os.getenv("REDIS_ENABLED", "true").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    REDIS_TTL_PARAMETROS: int = int(os.getenv("REDIS_TTL_PARAMETROS", "300"))
+    REDIS_TTL_IDEMPOTENCIA: int = int(os.getenv("REDIS_TTL_IDEMPOTENCIA", "86400"))
+
+    # Mensajería Asíncrona (RabbitMQ - RNF-10)
+    RABBITMQ_HOST: str = os.getenv("RABBITMQ_HOST", "localhost")
+    RABBITMQ_PORT: int = int(os.getenv("RABBITMQ_PORT", "5672"))
+    RABBITMQ_USER: str = os.getenv("RABBITMQ_USER", "guest")
+    RABBITMQ_PASSWORD: str = os.getenv("RABBITMQ_PASSWORD", "guest")
+    RABBITMQ_VHOST: str = os.getenv("RABBITMQ_VHOST", "/")
+    RABBITMQ_EXCHANGE: str = os.getenv("RABBITMQ_EXCHANGE", "transporte.eventos")
+    RABBITMQ_ENABLED: bool = os.getenv("RABBITMQ_ENABLED", "true").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+
 
 settings = Settings()

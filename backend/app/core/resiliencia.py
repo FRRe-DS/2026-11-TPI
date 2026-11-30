@@ -22,6 +22,7 @@ from app.core.metricas import (
     llamadas_dependencias,
     reintentos_dependencias,
 )
+from app.core.trazabilidad import obtener_headers_correlacion
 
 logger = logging.getLogger("m7.resiliencia")
 
@@ -222,6 +223,7 @@ class ClienteHttpResiliente:
         self.circuit_breaker.permitir_solicitud()
 
         req_headers: Dict[str, str] = {"Accept": "application/json"}
+        req_headers.update(obtener_headers_correlacion())
         if headers:
             req_headers.update(headers)
         if idempotency_key:

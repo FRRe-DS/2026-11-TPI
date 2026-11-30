@@ -138,6 +138,15 @@ Las llamadas a dependencias externas (como la pasarela de pagos en `backend/app/
 
 ---
 
+## 🔎 Trazabilidad y Correlación (RNF-14)
+
+El microservicio emite **logs estructurados en JSON** (listos para Loki/Grafana) configurados en `backend/app/core/trazabilidad.py`:
+*   Cada solicitud acepta y devuelve los encabezados `X-Correlation-ID` y `X-Request-Id` (si faltan o son inválidos se generan automáticamente) y soporta correlación por `viaje_id` y `reserva_id` (`X-Viaje-Id`, `X-Reserva-Id` o contexto de operación).
+*   Los atributos `correlation.id`, `request.id`, `viaje.id` y `reserva.id` se inyectan en el span activo de **OpenTelemetry**, y cada log JSON incluye `trace_id` y `span_id` para navegar directo entre logs (Loki) y trazas (Tempo).
+*   Las llamadas salientes del cliente HTTP resiliente (`backend/app/core/resiliencia.py`) propagan automáticamente los headers de correlación.
+
+---
+
 ## 🔒 Contratos de Seguridad (Scopes)
 Los endpoints protegidos requieren tokens JWT emitidos por Keycloak con los siguientes permisos según el dominio:
 *   `tarifas:read` / `tarifas:write`

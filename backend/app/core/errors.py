@@ -20,6 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.resiliencia import DependenciaNoDisponibleError
+from app.core.trazabilidad import normalizar_o_generar_correlation_id
 
 MEDIA_TYPE_PROBLEM = "application/problem+json"
 X_REQUEST_ID_REGEX = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
@@ -93,6 +94,19 @@ def obtener_request_id(request: Request) -> str:
     return req_id
 
 
+def obtener_correlation_id(request: Request, fallback: str) -> str:
+    """Recupera o inicializa el `correlation_id` asociado a la solicitud actual."""
+    corr_id = getattr(request.state, "correlation_id", None)
+    if corr_id:
+        return corr_id
+    corr_id = normalizar_o_generar_correlation_id(
+        request.headers.get("X-Correlation-ID"),
+        fallback=fallback,
+    )
+    request.state.correlation_id = corr_id
+    return corr_id
+
+
 def crear_respuesta_problema(
     request: Request,
     status: int,
@@ -101,9 +115,13 @@ def crear_respuesta_problema(
     tipo: Optional[str] = None,
     headers: Optional[Dict[str, str]] = None,
 ) -> JSONResponse:
-    """Construye una respuesta `application/problem+json` con encabezado `X-Request-Id`."""
+    """Construye una respuesta `application/problem+json` con `X-Request-Id` y `X-Correlation-ID`."""
     request_id = obtener_request_id(request)
-    resp_headers: Dict[str, str] = {"X-Request-Id": request_id}
+    correlation_id = obtener_correlation_id(request, fallback=request_id)
+    resp_headers: Dict[str, str] = {
+        "X-Request-Id": request_id,
+        "X-Correlation-ID": correlation_id,
+    }
     if headers:
         resp_headers.update(headers)
 

@@ -14,8 +14,15 @@ PyYAML>=6.0.1
 # Testing y Desarrollo
 pytest>=8.0.0
 httpx>=0.27.0
+fakeredis>=2.20.0
 
 SQLAlchemy==2.1.6
+
+# Caché y Estado Efímero (Redis - RNF-11)
+redis>=5.0.0
+
+# Mensajería Asíncrona (RabbitMQ - RNF-10)
+pika>=1.3.2
 
 # Observabilidad (OpenTelemetry)
 opentelemetry-distro

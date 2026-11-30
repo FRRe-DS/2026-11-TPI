@@ -3,9 +3,12 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.metricas import medir_estimacion
+from app.core.redis import eliminar_clave, guardar_json, obtener_json
 from app.models.tarifas import ParametroTarifa
 from app.schemas.tarifas import EstimacionRequest
-from app.core.metricas import medir_estimacion  
+
 
 def validar_datos_estimacion(datos: EstimacionRequest) -> List[Dict[str, str]]:
     errores = []
@@ -34,12 +37,40 @@ def validar_datos_estimacion(datos: EstimacionRequest) -> List[Dict[str, str]]:
     return errores
 
 
-def obtener_todos_los_parametros(db: Session) -> List[Dict[str, Any]]:
-    parametros = db.scalars(select(ParametroTarifa)).all()
-    return [p.to_dict() for p in parametros]
+def invalidar_cache_tarifas() -> None:
+    """Invalida la caché de parámetros tarifarios en Redis (RNF-11)."""
+    eliminar_clave("m7:tarifas:parametros:todos")
+    eliminar_clave("m7:tarifas:parametro:auto")
+    eliminar_clave("m7:tarifas:parametro:moto")
 
-@medir_estimacion   
+
+def obtener_todos_los_parametros(db: Session) -> List[Dict[str, Any]]:
+    """Obtiene los parámetros tarifarios aplicando patrón Cache-Aside con TTL (RNF-11)."""
+    clave_cache = "m7:tarifas:parametros:todos"
+    cached = obtener_json(clave_cache)
+    if cached is not None:
+        return cached
+
+    parametros = db.scalars(select(ParametroTarifa)).all()
+    resultado = [p.to_dict() for p in parametros]
+
+    if resultado:
+        guardar_json(clave_cache, resultado, ttl=settings.REDIS_TTL_PARAMETROS)
+        for p_dict in resultado:
+            tipo = p_dict.get("tipo_vehiculo")
+            if tipo:
+                guardar_json(
+                    f"m7:tarifas:parametro:{tipo.lower()}",
+                    p_dict,
+                    ttl=settings.REDIS_TTL_PARAMETROS,
+                )
+
+    return resultado
+
+
+@medir_estimacion
 def calcular_estimacion_tarifa(datos: EstimacionRequest, db: Session) -> Dict[str, Any]:
+    """Calcula estimación de tarifa consultando caché de parámetros antes de base de datos."""
     errores = validar_datos_estimacion(datos)
     if errores:
         raise HTTPException(
@@ -50,19 +81,28 @@ def calcular_estimacion_tarifa(datos: EstimacionRequest, db: Session) -> Dict[st
             },
         )
 
-    param = db.scalar(
-        select(ParametroTarifa).where(
-            ParametroTarifa.tipo_vehiculo == datos.tipo_vehiculo.lower()
+    tipo = datos.tipo_vehiculo.lower()
+    clave_param = f"m7:tarifas:parametro:{tipo}"
+    cached_param = obtener_json(clave_param)
+
+    if cached_param is not None:
+        base = float(cached_param["base"])
+        por_km = float(cached_param["por_km"])
+        por_min = float(cached_param["por_min"])
+        minima = float(cached_param["minima"])
+    else:
+        param = db.scalar(
+            select(ParametroTarifa).where(ParametroTarifa.tipo_vehiculo == tipo)
         )
-    )
+        if not param:
+            raise HTTPException(status_code=404, detail="M7_SIN_PARAMETROS")
 
-    if not param:
-        raise HTTPException(status_code=404, detail="M7_SIN_PARAMETROS")
-
-    base = float(param.base)
-    por_km = float(param.por_km)
-    por_min = float(param.por_min)
-    minima = float(param.minima)
+        param_dict = param.to_dict()
+        guardar_json(clave_param, param_dict, ttl=settings.REDIS_TTL_PARAMETROS)
+        base = float(param.base)
+        por_km = float(param.por_km)
+        por_min = float(param.por_min)
+        minima = float(param.minima)
 
     costo_distancia = round(por_km * datos.distancia_km, 2)
     costo_tiempo = round(por_min * datos.tiempo_min, 2)
@@ -70,7 +110,7 @@ def calcular_estimacion_tarifa(datos: EstimacionRequest, db: Session) -> Dict[st
     total = round(max(subtotal, minima), 2)
 
     return {
-        "tipo_vehiculo": datos.tipo_vehiculo.lower(),
+        "tipo_vehiculo": tipo,
         "base": base,
         "distancia": costo_distancia,
         "tiempo": costo_tiempo,

@@ -45,6 +45,36 @@ services:
       timeout: 5s
       retries: 10
 
+  # Caché y Estado Efímero (Redis - RNF-11)
+  redis:
+    image: redis:7-alpine
+    container_name: m7_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Mensajería Asíncrona (RabbitMQ - RNF-10)
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: m7_rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"   # Protocolo AMQP
+      - "15672:15672" # Panel de administración Web
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # Observabilidad: Grafana + Prometheus + Loki + Tempo
   observabilidad:
     image: grafana/otel-lgtm:latest
@@ -72,6 +102,20 @@ services:
       DATABASE_URL: mysql+pymysql://${MYSQL_USER:-m7}:${MYSQL_PASSWORD:-admin}@db:3306/${MYSQL_DATABASE:-m7}
       KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
       AUTH_DISABLED: ${AUTH_DISABLED:-true}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
+      REDIS_TTL_PARAMETROS: ${REDIS_TTL_PARAMETROS:-300}
+      REDIS_TTL_IDEMPOTENCIA: ${REDIS_TTL_IDEMPOTENCIA:-86400}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_VHOST: /
+      RABBITMQ_EXCHANGE: transporte.eventos
+      RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-true}
       PASARELA_PAGO_URL: ${PASARELA_PAGO_URL:-}
       M4_UBICACION_URL: ${M4_UBICACION_URL:-}
       M6_VIAJES_URL: ${M6_VIAJES_URL:-}
@@ -91,6 +135,10 @@ services:
       OTEL_METRIC_EXPORT_INTERVAL: "5000"
     depends_on:
       db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       keycloak:
         condition: service_started
