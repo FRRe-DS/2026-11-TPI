@@ -10,8 +10,6 @@ from sqlalchemy.orm import Session
 from app.models.liquidaciones import Liquidacion
 from app.models.pagos import Pago
 from app.schemas.liquidaciones import LiquidacionRequest
-from app.core.config import settings
-from app.core.redis import guardar_json, obtener_json
 
 
 def _query_bloquear_liquidacion_solapada(
@@ -48,12 +46,6 @@ def _query_bloquear_pagos_pendientes_liquidacion(
 
 
 def crear_liquidacion(datos: LiquidacionRequest, db: Session) -> Dict[str, Any]:
-    # 0. Chequeo rápido en caché Redis (RNF-11)
-    clave_cache = f"m7:idempotencia:liq:{datos.idempotency_key}"
-    cached = obtener_json(clave_cache)
-    if cached:
-        return cached
-
     # 1. Chequeo rápido de idempotencia
     existente = db.scalar(
         select(Liquidacion).where(
@@ -61,13 +53,11 @@ def crear_liquidacion(datos: LiquidacionRequest, db: Session) -> Dict[str, Any]:
         )
     )
     if existente:
-        resp = {
+        return {
             "mensaje": "Liquidación ya registrada",
             "liquidacion": existente.to_dict(),
             "idempotency_key": datos.idempotency_key,
         }
-        guardar_json(clave_cache, resp, ttl=settings.REDIS_TTL_IDEMPOTENCIA)
-        return resp
 
     ahora = datetime.now()
     desde_dt = (
@@ -141,26 +131,22 @@ def crear_liquidacion(datos: LiquidacionRequest, db: Session) -> Dict[str, Any]:
             )
         )
         if liq_concurrente:
-            resp = {
+            return {
                 "mensaje": "Liquidación ya registrada",
                 "liquidacion": liq_concurrente.to_dict(),
                 "idempotency_key": datos.idempotency_key,
             }
-            guardar_json(clave_cache, resp, ttl=settings.REDIS_TTL_IDEMPOTENCIA)
-            return resp
         raise HTTPException(
             status_code=409, detail="M7_CONFLICTO_CONCURRENCIA"
         ) from exc
 
     db.refresh(liquidacion)
 
-    respuesta = {
+    return {
         "mensaje": "Liquidación creada",
         "liquidacion": liquidacion.to_dict(),
         "idempotency_key": datos.idempotency_key,
     }
-    guardar_json(clave_cache, respuesta, ttl=settings.REDIS_TTL_IDEMPOTENCIA)
-    return respuesta
 
 
 def listar_liquidaciones_conductor(

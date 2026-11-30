@@ -88,34 +88,12 @@ def test_estimacion_tarifa_usa_cache(client, db_session, fake_redis):
     assert res_cached.json()["total"] == 1849.0
 
 
-def test_idempotencia_fast_path_cache(client, db_session, fake_redis):
-    cliente_id = str(uuid.uuid4())
-    viaje_id = f"viaje-cache-{uuid.uuid4()}"
-    idempotency_key = f"auth-cache-{uuid.uuid4()}"
-
-    payload = {
-        "viaje_id": viaje_id,
-        "cliente_id": cliente_id,
-        "conductor_id": str(uuid.uuid4()),
-        "tipo_vehiculo": "auto",
-        "monto_estimado": 2500.0,
-        "idempotency_key": idempotency_key,
-    }
-
-    # 1. Primera autorización exitosa
-    r1 = client.post("/pagos/autorizar", json=payload)
-    assert r1.status_code == 200
-    assert r1.json()["mensaje"] == "Pago autorizado"
-
-    # Verificar que la respuesta quedó registrada en Redis
-    clave_idemp = f"m7:idempotencia:{idempotency_key}"
-    assert fake_redis.get(clave_idemp) is not None
-
-    # 2. Reintento con misma clave de idempotencia -> debe responder desde caché
-    r2 = client.post("/pagos/autorizar", json=payload)
-    assert r2.status_code == 200
-    assert r2.json()["mensaje"] == "Pago autorizado"
-    assert r2.json()["pago"]["id"] == r1.json()["pago"]["id"]
+def test_redis_ttl_en_cache_tarifas(client, db_session, fake_redis):
+    # Al consultar tarifas, se guarda con TTL > 0
+    res = client.get("/tarifas/parametros")
+    assert res.status_code == 200
+    ttl = fake_redis.ttl("m7:tarifas:parametros:todos")
+    assert ttl > 0
 
 
 def test_degradacion_elegante_cuando_redis_falla(db_session):

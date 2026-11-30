@@ -8,9 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.clients.pasarela import pasarela_client
-from app.core.config import settings
 from app.core.metricas import medir_operacion_pago
-from app.core.redis import guardar_json, obtener_json
 from app.core.resiliencia import DependenciaNoDisponibleError
 from app.models.medios_pago import MedioPago
 from app.models.pagos import OperacionFinanciera, Pago
@@ -21,24 +19,6 @@ from app.schemas.pagos import (
     PagoCapturarRequest,
     ReintegroRequest,
 )
-
-
-def _clave_idempotencia_redis(idempotency_key: str) -> str:
-    return f"m7:idempotencia:{idempotency_key}"
-
-
-def _obtener_idempotencia_cache(idempotency_key: str) -> Optional[Dict[str, Any]]:
-    return obtener_json(_clave_idempotencia_redis(idempotency_key))
-
-
-def _guardar_idempotencia_cache(
-    idempotency_key: str, respuesta: Dict[str, Any]
-) -> None:
-    guardar_json(
-        _clave_idempotencia_redis(idempotency_key),
-        respuesta,
-        ttl=settings.REDIS_TTL_IDEMPOTENCIA,
-    )
 
 
 def _obtener_operacion_idempotente(
@@ -62,13 +42,11 @@ def _respuesta_idempotente(
     pago_existente = db.scalar(select(Pago).where(Pago.id == operacion.pago_id))
     if not pago_existente:
         return None
-    respuesta = {
+    return {
         "mensaje": mensaje,
         "pago": pago_existente.to_dict(),
         "idempotency_key": idempotency_key,
     }
-    _guardar_idempotencia_cache(idempotency_key, respuesta)
-    return respuesta
 
 
 def _query_bloquear_pago(pago_id: str):
@@ -83,12 +61,7 @@ def _query_bloquear_pago_por_viaje(viaje_id: str):
 
 @medir_operacion_pago("autorizacion")
 def autorizar_pago(datos: PagoAutorizarRequest, db: Session) -> Dict[str, Any]:
-    # 0. Chequeo rápido en caché Redis (RNF-11)
-    cached = _obtener_idempotencia_cache(datos.idempotency_key)
-    if cached:
-        return cached
-
-    # 1. Chequeo de idempotencia en base de datos
+    # 1. Chequeo rápido de idempotencia
     existente = _obtener_operacion_idempotente(db, datos.idempotency_key)
     if existente:
         resp = _respuesta_idempotente(
@@ -182,22 +155,15 @@ def autorizar_pago(datos: PagoAutorizarRequest, db: Session) -> Dict[str, Any]:
 
     db.refresh(nuevo_pago)
 
-    respuesta = {
+    return {
         "mensaje": "Pago autorizado",
         "pago": nuevo_pago.to_dict(),
         "idempotency_key": datos.idempotency_key,
     }
-    _guardar_idempotencia_cache(datos.idempotency_key, respuesta)
-    return respuesta
 
 
 @medir_operacion_pago("captura")
 def capturar_pago(datos: PagoCapturarRequest, db: Session) -> Dict[str, Any]:
-    # 0. Chequeo rápido en caché Redis (RNF-11)
-    cached = _obtener_idempotencia_cache(datos.idempotency_key)
-    if cached:
-        return cached
-
     # 1. Chequeo rápido de idempotencia
     operacion_existente = _obtener_operacion_idempotente(db, datos.idempotency_key)
     if operacion_existente:
@@ -294,22 +260,15 @@ def capturar_pago(datos: PagoCapturarRequest, db: Session) -> Dict[str, Any]:
 
     db.refresh(pago)
 
-    respuesta = {
+    return {
         "mensaje": "Pago capturado",
         "pago": pago.to_dict(),
         "idempotency_key": datos.idempotency_key,
     }
-    _guardar_idempotencia_cache(datos.idempotency_key, respuesta)
-    return respuesta
 
 
 @medir_operacion_pago("cargo_cancelacion")
 def cancelar_pago(datos: CargoCancelacionRequest, db: Session) -> Dict[str, Any]:
-    # 0. Chequeo rápido en caché Redis (RNF-11)
-    cached = _obtener_idempotencia_cache(datos.idempotency_key)
-    if cached:
-        return cached
-
     # 1. Chequeo rápido de idempotencia
     operacion_existente = _obtener_operacion_idempotente(db, datos.idempotency_key)
     if operacion_existente:
@@ -405,23 +364,16 @@ def cancelar_pago(datos: CargoCancelacionRequest, db: Session) -> Dict[str, Any]
 
     db.refresh(pago)
 
-    respuesta = {
+    return {
         "mensaje": "Cargo de cancelación registrado",
         "cargo": cargo,
         "pago": pago.to_dict(),
         "idempotency_key": datos.idempotency_key,
     }
-    _guardar_idempotencia_cache(datos.idempotency_key, respuesta)
-    return respuesta
 
 
 @medir_operacion_pago("reintegro")
 def reintegrar_pago(datos: ReintegroRequest, db: Session) -> Dict[str, Any]:
-    # 0. Chequeo rápido en caché Redis (RNF-11)
-    cached = _obtener_idempotencia_cache(datos.idempotency_key)
-    if cached:
-        return cached
-
     # 1. Chequeo rápido de idempotencia
     operacion_existente = _obtener_operacion_idempotente(db, datos.idempotency_key)
     if operacion_existente:
@@ -518,14 +470,12 @@ def reintegrar_pago(datos: ReintegroRequest, db: Session) -> Dict[str, Any]:
 
     db.refresh(pago)
 
-    respuesta = {
+    return {
         "mensaje": "Reintegro registrado",
         "pago": pago.to_dict(),
         "monto_reintegrado": datos.monto,
         "idempotency_key": datos.idempotency_key,
     }
-    _guardar_idempotencia_cache(datos.idempotency_key, respuesta)
-    return respuesta
 
 
 def obtener_pago_por_viaje(viaje_id: str, db: Session) -> Dict[str, Any]:
