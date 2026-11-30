@@ -100,6 +100,44 @@ pytest
 
 ---
 
+## 📄 Especificación OpenAPI Formal (RNF-03)
+
+El contrato OpenAPI 3.0.3 de M7 se encuentra versionado en [docs/openapi.yml](docs/openapi.yml), incluyendo:
+*   Schemas tipados de solicitud y respuesta para Tarifas, Pagos y Liquidaciones.
+*   Esquema de errores estándar **RFC 9457** (`application/problem+json` con `Problema`) y correlación mediante `X-Request-Id`.
+*   Declaración de seguridad JWT (Keycloak `ds-2026-realm`) y scopes por endpoint.
+
+### Regenerar y validar el contrato localmente
+Cada vez que modifiques endpoints o schemas en FastAPI, regenerá el archivo estático y validalo con la misma herramienta del repositorio central (`FRRe-DS/2026-TPI`):
+
+```bash
+python scripts/exportar_openapi.py
+python scripts/exportar_openapi.py --check
+npx --yes @apidevtools/swagger-cli validate docs/openapi.yml
+```
+
+---
+
+---
+
+## 📨 Catálogo de Eventos Común (RNF-03.1)
+
+El contrato de comunicación asíncrona de M7 se encuentra documentado en [docs/catalogo-eventos.md](docs/catalogo-eventos.md), detallando:
+*   Formato estándar de mensajes (*Envelope* JSON en `snake_case` con `event_id`, `correlation_id` e `idempotency_key`).
+*   Eventos emitidos por M7 hacia otros módulos (`pago.autorizado`, `pago.capturado`, `pago.fallido`, `cargo_cancelacion.registrado`, `pago.reintegrado` y `liquidacion.generada`).
+*   Eventos externos consumidos desde M6/M9 (`viaje.finalizado` y `viaje.cancelado`).
+
+## 🛡️ Resiliencia Activa (RNF-13)
+
+Las llamadas a dependencias externas (como la pasarela de pagos en `backend/app/clients/pasarela.py`) utilizan `backend/app/core/resiliencia.py` con:
+*   **Timeouts configurables** (`HTTP_TIMEOUT_SEGUNDOS`, por defecto `2.0` s) sin bloqueos indefinidos.
+*   **Reintentos limitados con backoff exponencial** (`HTTP_MAX_REINTENTOS=3`, `HTTP_BACKOFF_BASE_SEGUNDOS=0.2`) únicamente ante errores transitorios (`Timeout`, errores de red, HTTP `429`/`5xx`), propagando `Idempotency-Key`.
+*   **Circuit Breaker** (`CIRCUIT_BREAKER_FALLOS_MAX=5`, `CIRCUIT_BREAKER_RESET_SEGUNDOS=30.0`) con estados `CLOSED -> OPEN -> HALF_OPEN -> CLOSED`.
+*   **Respuesta explícita ante indisponibilidad:** HTTP `503` en formato RFC 9457 (`application/problem+json`) con encabezado `Retry-After` y rollback transaccional limpio.
+*   Si `PASARELA_PAGO_URL` se deja vacía, M7 opera en modo simulado local.
+
+---
+
 ## 🔒 Contratos de Seguridad (Scopes)
 Los endpoints protegidos requieren tokens JWT emitidos por Keycloak con los siguientes permisos según el dominio:
 *   `tarifas:read` / `tarifas:write`

@@ -1,0 +1,1510 @@
+openapi: 3.0.3
+info:
+  title: M7 - Tarifas, Pagos y Liquidaciones
+  description: "Microservicio de **Tarifas, Pagos y Liquidaciones (Módulo 7 — Grupo 11, TPI 2026)**.\n\
+    \nGestiona la estimación de tarifas, el registro de medios de pago, la autorización y captura\nde\
+    \ pagos, cargos de cancelación, reintegros totales o parciales, el historial financiero\nauditable\
+    \ y la liquidación de haberes a conductores.\n\n### Convenciones del contrato (RNF-03)\n- **Autenticación\
+    \ y autorización (M1 / Keycloak):** `Authorization: Bearer <JWT>` emitido por\n  el realm `ds-2026-realm`.\
+    \ Los scopes por dominio son `tarifas:read`, `tarifas:write`,\n  `pagos:read`, `pagos:write`, `liquidaciones:read`\
+    \ y `liquidaciones:write`. `GET /health`\n  es público.\n- **Correlación:** Toda solicitud puede incluir\
+    \ `X-Request-Id` (`^[A-Za-z0-9._-]{1,128}$`).\n  Toda respuesta (exitosa o de error) devuelve `X-Request-Id`;\
+    \ si falta o no cumple formato,\n  M7 genera un UUIDv4.\n- **Errores estándar (RFC 9457):** Todas\
+    \ las respuestas de error utilizan\n  `application/problem+json` con el esquema `Problema` (`type`,\
+    \ `title`, `status`, `detail`,\n  `instance`). Los errores genéricos usan `type: about:blank`; los\
+    \ de dominio (`409`, `422`)\n  usan URIs propias (`/errores/conflicto`, `/errores/no-procesable`).\n\
+    - **Idempotencia (RF-7.6):** Las operaciones de pago y liquidación requieren `idempotency_key`\n \
+    \ para evitar cobros, reintegros o liquidaciones duplicadas ante reintentos.\n- **Moneda:** Importes\
+    \ expresados en pesos argentinos (`ARS`) con hasta dos decimales.\n"
+  version: 1.0.0
+paths:
+  /tarifas/parametros:
+    get:
+      tags:
+      - Tarifas
+      summary: Obtener parámetros de tarificación
+      description: Obtiene los parámetros actuales de tarificación configurados en la base de datos.
+      operationId: obtenerParametrosTarifa
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ParametroTarifaResponse'
+                type: array
+                title: Response Obtenerparametrostarifa
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - tarifas:read
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /tarifas/estimar:
+    post:
+      tags:
+      - Tarifas
+      summary: Estimar tarifa de un viaje
+      description: Calcula la estimación de la tarifa según el tipo de vehículo, distancia y tiempo (RF-7.1).
+      operationId: estimarTarifa
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstimacionRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstimacionResponse'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - tarifas:read
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /pagos/medios:
+    post:
+      tags:
+      - Pagos
+      summary: Registrar medio de pago
+      description: Registra un nuevo medio de pago asociado a un cliente (RF-7.2).
+      operationId: registrarMedioPago
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MedioPagoRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedioPagoCreateResponse'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /pagos/medios/{cliente_id}:
+    get:
+      tags:
+      - Pagos
+      summary: Listar medios de pago de un cliente
+      description: Lista todos los medios de pago asociados a un cliente (RF-7.2).
+      operationId: listarMediosPago
+      parameters:
+      - name: cliente_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Cliente Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MedioPagoResponse'
+                title: Response Listarmediospago
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /pagos/autorizar:
+    post:
+      tags:
+      - Pagos
+      summary: Autorizar pago de un viaje
+      description: Autoriza un pago para un viaje respetando la idempotencia por `idempotency_key` (RF-7.3,
+        RF-7.6).
+      operationId: autorizarPago
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PagoAutorizarRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoOperacionResponse'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /pagos/capturar:
+    post:
+      tags:
+      - Pagos
+      summary: Capturar un pago autorizado
+      description: Captura un pago previamente autorizado confirmando el monto final (RF-7.3, RF-7.6).
+      operationId: capturarPago
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PagoCapturarRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoOperacionResponse'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /pagos/cancelar:
+    post:
+      tags:
+      - Pagos
+      summary: Registrar cargo de cancelación
+      description: Registra el cargo de cancelación cuando corresponda según las reglas de negocio (RF-7.4,
+        RF-7.6).
+      operationId: cancelarPago
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CargoCancelacionRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CargoCancelacionResponse'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /pagos/reintegrar:
+    post:
+      tags:
+      - Pagos
+      summary: Registrar reintegro total o parcial
+      description: Registra un reintegro total o parcial tras una cancelación o ajuste posterior (RF-7.5,
+        RF-7.6).
+      operationId: reintegrarPago
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReintegroRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReintegroResponse'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /pagos/{viaje_id}:
+    get:
+      tags:
+      - Pagos
+      summary: Consultar pago de un viaje
+      description: Obtiene el estado y datos del pago correspondiente a un viaje (RF-7.7).
+      operationId: obtenerPagoPorViaje
+      parameters:
+      - name: viaje_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Viaje Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoResponse'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /pagos/{viaje_id}/historial:
+    get:
+      tags:
+      - Pagos
+      summary: Consultar historial financiero de un viaje
+      description: Obtiene el historial de operaciones financieras registradas para un viaje (RF-7.7).
+      operationId: obtenerHistorialFinanciero
+      parameters:
+      - name: viaje_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Viaje Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OperacionFinancieraResponse'
+                title: Response Obtenerhistorialfinanciero
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /liquidaciones:
+    post:
+      tags:
+      - Liquidaciones
+      summary: Crear liquidación de conductor
+      description: Crea una liquidación de haberes para un conductor con control de idempotencia (RF-7.8).
+      operationId: crearLiquidacion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LiquidacionRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrearLiquidacionResponse'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - liquidaciones:write
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /liquidaciones/{conductor_id}:
+    get:
+      tags:
+      - Liquidaciones
+      summary: Listar liquidaciones de un conductor
+      description: Lista las liquidaciones registradas para un conductor ordenadas por fecha (RF-7.8).
+      operationId: listarLiquidacionesConductor
+      parameters:
+      - name: conductor_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Conductor Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LiquidacionResponse'
+                title: Response Listarliquidacionesconductor
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - oauth2:
+        - liquidaciones:read
+      - bearerAuth: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+  /health:
+    get:
+      tags:
+      - Health
+      summary: Verificar estado de salud del servicio
+      description: Comprueba que la API responde y que existe conectividad con la base de datos MySQL.
+      operationId: verificarSalud
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+components:
+  schemas:
+    CargoCancelacionRequest:
+      properties:
+        pago_id:
+          type: string
+          title: Pago Id
+          description: Identificador único del pago asociado al viaje cancelado.
+        motivo:
+          type: string
+          title: Motivo
+          description: Motivo de la cancelación con cargo.
+          default: Cancelación solicitada por el cliente
+          example: Cliente canceló luego de asignación
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+          description: Clave única de idempotencia para evitar cargos duplicados.
+          example: canc-550e8400-e29b-41d4-a716-446655440000
+      type: object
+      required:
+      - pago_id
+      - idempotency_key
+      title: CargoCancelacionRequest
+      description: Solicitud de registro de cargo por cancelación (RF-7.4, RF-7.6).
+    CargoCancelacionResponse:
+      properties:
+        mensaje:
+          type: string
+          title: Mensaje
+          example: Cargo de cancelación registrado
+        cargo:
+          title: Cargo
+          description: Importe del cargo aplicado (ARS). Puede omitirse en reintentos idempotentes.
+          example: 400.0
+          type: number
+          nullable: true
+        pago:
+          $ref: '#/components/schemas/PagoResponse'
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+      type: object
+      required:
+      - mensaje
+      - pago
+      - idempotency_key
+      title: CargoCancelacionResponse
+      description: Respuesta al registrar un cargo por cancelación.
+    CrearLiquidacionResponse:
+      properties:
+        mensaje:
+          type: string
+          title: Mensaje
+          example: Liquidación creada
+        liquidacion:
+          $ref: '#/components/schemas/LiquidacionResponse'
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+      type: object
+      required:
+      - mensaje
+      - liquidacion
+      - idempotency_key
+      title: CrearLiquidacionResponse
+      description: Respuesta al crear (o recuperar idempotentemente) una liquidación.
+    EstimacionRequest:
+      properties:
+        tipo_vehiculo:
+          type: string
+          title: Tipo Vehiculo
+          description: Tipo de vehículo solicitado (`auto` o `moto`).
+          example: auto
+        distancia_km:
+          type: number
+          title: Distancia Km
+          description: Distancia estimada del recorrido en kilómetros (>= 0).
+          example: 10.0
+        tiempo_min:
+          type: number
+          title: Tiempo Min
+          description: Duración estimada del recorrido en minutos (> 0).
+          example: 20.0
+      type: object
+      required:
+      - tipo_vehiculo
+      - distancia_km
+      - tiempo_min
+      title: EstimacionRequest
+      description: Datos requeridos para calcular la estimación de tarifa de un viaje (RF-7.1).
+    EstimacionResponse:
+      properties:
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+          example: auto
+        base:
+          type: number
+          title: Base
+          description: Tarifa base aplicada (ARS).
+          example: 500.0
+        distancia:
+          type: number
+          title: Distancia
+          description: Costo calculado por distancia (ARS).
+          example: 1500.0
+        tiempo:
+          type: number
+          title: Tiempo
+          description: Costo calculado por tiempo (ARS).
+          example: 1000.0
+        minima:
+          type: number
+          title: Minima
+          description: Tarifa mínima configurada para el vehículo (ARS).
+          example: 800.0
+        minima_aplicada:
+          type: boolean
+          title: Minima Aplicada
+          description: Indica si se aplicó el piso de tarifa mínima.
+          example: false
+        total:
+          type: number
+          title: Total
+          description: Importe total estimado (ARS).
+          example: 3000.0
+        moneda:
+          type: string
+          enum:
+          - ARS
+          title: Moneda
+          description: Código de moneda ISO 4217.
+          default: ARS
+          example: ARS
+      type: object
+      required:
+      - tipo_vehiculo
+      - base
+      - distancia
+      - tiempo
+      - minima
+      - minima_aplicada
+      - total
+      title: EstimacionResponse
+      description: Desglose y total de la tarifa estimada para un viaje.
+    HealthResponse:
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          title: Status
+          description: Indica que la API y la base de datos responden correctamente.
+          default: ok
+          example: ok
+        service:
+          type: string
+          title: Service
+          description: Nombre identificador del microservicio.
+          example: M7 - Tarifas, Pagos y Liquidaciones
+      type: object
+      required:
+      - service
+      title: HealthResponse
+      description: Estado de salud del microservicio M7.
+    LiquidacionRequest:
+      properties:
+        conductor_id:
+          type: string
+          title: Conductor Id
+          description: Identificador único del conductor beneficiario (M3).
+          example: 770e8400-e29b-41d4-a716-446655440111
+        desde:
+          type: string
+          title: Desde
+          description: Inicio del período liquidado en formato ISO 8601 (`YYYY-MM-DD HH:MM:SS` o ISO completo).
+          example: '2026-11-01 00:00:00'
+        hasta:
+          type: string
+          title: Hasta
+          description: Fin del período liquidado en formato ISO 8601 (`YYYY-MM-DD HH:MM:SS` o ISO completo).
+          example: '2026-11-15 23:59:59'
+        cantidad_viajes:
+          type: integer
+          title: Cantidad Viajes
+          description: Cantidad total de viajes incluidos en la liquidación.
+          example: 5
+        bruto:
+          type: number
+          title: Bruto
+          description: Monto bruto total del período (ARS).
+          example: 15000.0
+        comision:
+          type: number
+          title: Comision
+          description: Comisión total retenida por la plataforma (ARS).
+          example: 2250.0
+        neto:
+          type: number
+          title: Neto
+          description: Importe neto a transferir al conductor (ARS).
+          example: 12750.0
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+          description: Clave única de idempotencia para evitar liquidaciones duplicadas.
+          example: liq-550e8400-e29b-41d4-a716-446655440000
+      type: object
+      required:
+      - conductor_id
+      - desde
+      - hasta
+      - cantidad_viajes
+      - bruto
+      - comision
+      - neto
+      - idempotency_key
+      title: LiquidacionRequest
+      description: Solicitud de creación de una liquidación de haberes para un conductor (RF-7.8).
+    LiquidacionResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Identificador único (UUID) de la liquidación.
+        conductor_id:
+          type: string
+          title: Conductor Id
+          description: Identificador del conductor.
+        desde:
+          type: string
+          format: date-time
+          title: Desde
+          description: Fecha y hora de inicio del período.
+        hasta:
+          type: string
+          format: date-time
+          title: Hasta
+          description: Fecha y hora de fin del período.
+        cantidad_viajes:
+          type: integer
+          title: Cantidad Viajes
+          example: 5
+        bruto:
+          type: number
+          title: Bruto
+          example: 15000.0
+        comision:
+          type: number
+          title: Comision
+          example: 2250.0
+        neto:
+          type: number
+          title: Neto
+          example: 12750.0
+        estado:
+          type: string
+          title: Estado
+          description: Estado actual de la liquidación (`pendiente`, `pagada`, etc.).
+          example: pendiente
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+          description: Clave de idempotencia registrada.
+        creado_en:
+          title: Creado En
+          type: string
+          format: date-time
+          nullable: true
+        actualizado_en:
+          title: Actualizado En
+          type: string
+          format: date-time
+          nullable: true
+      type: object
+      required:
+      - id
+      - conductor_id
+      - desde
+      - hasta
+      - cantidad_viajes
+      - bruto
+      - comision
+      - neto
+      - estado
+      - idempotency_key
+      title: LiquidacionResponse
+      description: Liquidación de haberes registrada para un conductor.
+    MedioPagoCreateResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Identificador único (UUID) del medio de pago.
+        cliente_id:
+          type: string
+          title: Cliente Id
+          description: Identificador del cliente.
+        tipo:
+          type: string
+          enum:
+          - tarjeta
+          - billetera
+          - efectivo
+          title: Tipo
+          example: tarjeta
+        alias:
+          type: string
+          title: Alias
+          example: Visa Platinum
+        ultimos4:
+          title: Ultimos4
+          example: '4242'
+          type: string
+          nullable: true
+        predeterminado:
+          type: boolean
+          title: Predeterminado
+          example: true
+      type: object
+      required:
+      - id
+      - cliente_id
+      - tipo
+      - alias
+      - predeterminado
+      title: MedioPagoCreateResponse
+      description: Representación de un medio de pago recién registrado.
+    MedioPagoRequest:
+      properties:
+        cliente_id:
+          type: string
+          title: Cliente Id
+          description: Identificador del cliente propietario del medio de pago (M2).
+          example: 550e8400-e29b-41d4-a716-446655440000
+        tipo:
+          type: string
+          title: Tipo
+          description: 'Tipo de medio de pago permitido: `tarjeta`, `billetera` o `efectivo`.'
+          example: tarjeta
+        alias:
+          type: string
+          title: Alias
+          description: Nombre descriptivo elegido por el cliente (1 a 40 caracteres).
+          example: Visa Platinum
+        ultimos4:
+          title: Ultimos4
+          description: Últimos 4 dígitos numéricos (solo si aplica a tarjeta).
+          example: '4242'
+          type: string
+          nullable: true
+        predeterminado:
+          type: boolean
+          title: Predeterminado
+          description: Marca el medio de pago como predeterminado para el cliente.
+          default: false
+          example: true
+      type: object
+      required:
+      - cliente_id
+      - tipo
+      - alias
+      title: MedioPagoRequest
+      description: Datos para registrar un medio de pago de un cliente (RF-7.2).
+    MedioPagoResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Identificador único (UUID) del medio de pago.
+        cliente_id:
+          type: string
+          title: Cliente Id
+          description: Identificador del cliente.
+        tipo:
+          type: string
+          enum:
+          - tarjeta
+          - billetera
+          - efectivo
+          title: Tipo
+          example: tarjeta
+        alias:
+          type: string
+          title: Alias
+          example: Visa Platinum
+        ultimos4:
+          title: Ultimos4
+          example: '4242'
+          type: string
+          nullable: true
+        predeterminado:
+          type: boolean
+          title: Predeterminado
+          example: true
+        creado_en:
+          title: Creado En
+          description: Fecha y hora de creación del medio de pago.
+          type: string
+          format: date-time
+          nullable: true
+      type: object
+      required:
+      - id
+      - cliente_id
+      - tipo
+      - alias
+      - predeterminado
+      title: MedioPagoResponse
+      description: Representación completa de un medio de pago almacenado.
+    OperacionFinancieraResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Identificador único de la operación.
+        pago_id:
+          type: string
+          title: Pago Id
+          description: Identificador del pago afectado.
+        tipo:
+          type: string
+          title: Tipo
+          description: Tipo de operación (`autorizacion`, `captura`, `cargo_cancelacion`, `reintegro`).
+          example: captura
+        monto:
+          type: number
+          title: Monto
+          description: Importe de la operación (ARS).
+          example: 3200.0
+        resultado:
+          type: string
+          title: Resultado
+          description: Resultado de la operación (`ok`, `rechazado`).
+          example: ok
+        motivo:
+          title: Motivo
+          description: Motivo o descripción de la operación.
+          type: string
+          nullable: true
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+          description: Clave de idempotencia registrada.
+        detalle:
+          additionalProperties: true
+          type: object
+          title: Detalle
+          description: Metadatos estructurados de auditoría.
+        creado_en:
+          title: Creado En
+          description: Timestamp de registro.
+          type: string
+          format: date-time
+          nullable: true
+      type: object
+      required:
+      - id
+      - pago_id
+      - tipo
+      - monto
+      - resultado
+      - idempotency_key
+      - detalle
+      title: OperacionFinancieraResponse
+      description: Registro auditable de una operación financiera sobre un pago (RF-7.7).
+    PagoAutorizarRequest:
+      properties:
+        viaje_id:
+          type: string
+          title: Viaje Id
+          description: Identificador único del viaje (M6).
+          example: viaje-1001
+        cliente_id:
+          type: string
+          title: Cliente Id
+          description: Identificador del cliente que abona el viaje (M2).
+          example: 550e8400-e29b-41d4-a716-446655440000
+        conductor_id:
+          title: Conductor Id
+          description: Identificador del conductor asignado al viaje (M3).
+          example: 770e8400-e29b-41d4-a716-446655440111
+          type: string
+          nullable: true
+        medio_pago_id:
+          title: Medio Pago Id
+          description: Identificador del medio de pago previamente registrado.
+          example: 990e8400-e29b-41d4-a716-446655440222
+          type: string
+          nullable: true
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+          description: Tipo de vehículo del viaje.
+          example: auto
+        monto_estimado:
+          type: number
+          title: Monto Estimado
+          description: Importe estimado a autorizar (ARS).
+          example: 3000.0
+        comision_pct:
+          title: Comision Pct
+          description: Porcentaje de comisión aplicable al viaje.
+          example: 15.0
+          type: number
+          nullable: true
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+          description: Clave única de idempotencia para evitar autorizaciones duplicadas.
+          example: auth-550e8400-e29b-41d4-a716-446655440000
+      type: object
+      required:
+      - viaje_id
+      - cliente_id
+      - tipo_vehiculo
+      - monto_estimado
+      - idempotency_key
+      title: PagoAutorizarRequest
+      description: Solicitud de autorización de pago para un viaje (RF-7.3, RF-7.6).
+    PagoCapturarRequest:
+      properties:
+        pago_id:
+          type: string
+          title: Pago Id
+          description: Identificador único del pago a capturar.
+        monto_final:
+          title: Monto Final
+          description: Importe final confirmado del viaje (si se omite, se captura el `monto_estimado`).
+          example: 3200.0
+          type: number
+          nullable: true
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+          description: Clave única de idempotencia para la operación de captura.
+          example: cap-550e8400-e29b-41d4-a716-446655440000
+      type: object
+      required:
+      - pago_id
+      - idempotency_key
+      title: PagoCapturarRequest
+      description: Solicitud de captura de un pago previamente autorizado (RF-7.3, RF-7.6).
+    PagoOperacionResponse:
+      properties:
+        mensaje:
+          type: string
+          title: Mensaje
+          example: Pago autorizado
+        pago:
+          $ref: '#/components/schemas/PagoResponse'
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+      type: object
+      required:
+      - mensaje
+      - pago
+      - idempotency_key
+      title: PagoOperacionResponse
+      description: Respuesta estándar de autorización o captura de pago.
+    PagoResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Identificador único (UUID) del pago.
+        viaje_id:
+          type: string
+          title: Viaje Id
+          description: Identificador del viaje asociado.
+        cliente_id:
+          type: string
+          title: Cliente Id
+          description: Identificador del cliente.
+        conductor_id:
+          title: Conductor Id
+          description: Identificador del conductor.
+          type: string
+          nullable: true
+        medio_pago_id:
+          title: Medio Pago Id
+          description: Identificador del medio de pago.
+          type: string
+          nullable: true
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+          example: auto
+        monto_estimado:
+          type: number
+          title: Monto Estimado
+          example: 3000.0
+        monto_final:
+          title: Monto Final
+          example: 3200.0
+          type: number
+          nullable: true
+        comision_pct:
+          title: Comision Pct
+          example: 15.0
+          type: number
+          nullable: true
+        estado:
+          type: string
+          enum:
+          - autorizado
+          - rechazado
+          - capturado
+          - cancelado_con_cargo
+          - reintegrado_parcial
+          - reintegrado
+          title: Estado
+          example: autorizado
+        capturado_en:
+          title: Capturado En
+          type: string
+          format: date-time
+          nullable: true
+        liquidacion_id:
+          title: Liquidacion Id
+          type: string
+          nullable: true
+        creado_en:
+          title: Creado En
+          type: string
+          format: date-time
+          nullable: true
+        actualizado_en:
+          title: Actualizado En
+          type: string
+          format: date-time
+          nullable: true
+      type: object
+      required:
+      - id
+      - viaje_id
+      - cliente_id
+      - tipo_vehiculo
+      - monto_estimado
+      - estado
+      title: PagoResponse
+      description: Estado actual y atributos financieros de un pago.
+    ParametroTarifaResponse:
+      properties:
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+          description: Categoría del vehículo.
+          example: auto
+        base:
+          type: number
+          title: Base
+          description: Tarifa base de bajada de bandera (ARS).
+          example: 500.0
+        por_km:
+          type: number
+          title: Por Km
+          description: Importe por kilómetro recorrido (ARS).
+          example: 150.0
+        por_min:
+          type: number
+          title: Por Min
+          description: Importe por minuto de viaje (ARS).
+          example: 50.0
+        minima:
+          type: number
+          title: Minima
+          description: Tarifa mínima garantizada (ARS).
+          example: 800.0
+        cargo_cancelacion:
+          type: number
+          title: Cargo Cancelacion
+          description: Cargo fijo aplicable ante cancelación con penalidad (ARS).
+          example: 400.0
+        comision_pct:
+          type: number
+          title: Comision Pct
+          description: Porcentaje de comisión de la plataforma (%).
+          example: 15.0
+        actualizado_en:
+          title: Actualizado En
+          description: Fecha y hora de la última actualización de parámetros.
+          type: string
+          format: date-time
+          nullable: true
+      type: object
+      required:
+      - tipo_vehiculo
+      - base
+      - por_km
+      - por_min
+      - minima
+      - cargo_cancelacion
+      - comision_pct
+      title: ParametroTarifaResponse
+      description: Parámetros vigentes de tarificación por tipo de vehículo.
+    ReintegroRequest:
+      properties:
+        pago_id:
+          type: string
+          title: Pago Id
+          description: Identificador único del pago a reintegrar.
+        monto:
+          type: number
+          title: Monto
+          description: Importe a reintegrar (ARS).
+          example: 500.0
+        motivo:
+          type: string
+          title: Motivo
+          description: Justificación del reintegro.
+          default: Reintegro por ajuste posterior
+          example: Ajuste por error de tarifa
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+          description: Clave única de idempotencia para evitar reintegros duplicados.
+          example: reint-550e8400-e29b-41d4-a716-446655440000
+      type: object
+      required:
+      - pago_id
+      - monto
+      - idempotency_key
+      title: ReintegroRequest
+      description: Solicitud de reintegro total o parcial de un pago (RF-7.5, RF-7.6).
+    ReintegroResponse:
+      properties:
+        mensaje:
+          type: string
+          title: Mensaje
+          example: Reintegro registrado
+        pago:
+          $ref: '#/components/schemas/PagoResponse'
+        monto_reintegrado:
+          title: Monto Reintegrado
+          description: Importe reintegrado (ARS). Puede omitirse en reintentos idempotentes.
+          example: 500.0
+          type: number
+          nullable: true
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+      type: object
+      required:
+      - mensaje
+      - pago
+      - idempotency_key
+      title: ReintegroResponse
+      description: Respuesta al registrar un reintegro total o parcial.
+    Problema:
+      description: Esquema estándar de error según RFC 9457 (Problem Details) acordado por el consorcio.
+      properties:
+        type:
+          default: about:blank
+          description: Referencia URI que identifica el tipo de error (`about:blank` para genéricos o
+            `/errores/...` para dominio).
+          example: about:blank
+          title: Type
+          type: string
+        title:
+          description: Resumen corto y legible del error en español.
+          example: No encontrado
+          title: Title
+          type: string
+        status:
+          description: Código de estado HTTP del error.
+          example: 400
+          maximum: 599
+          minimum: 400
+          title: Status
+          type: integer
+        detail:
+          default: null
+          description: Detalle explicativo o código específico del error (ej. `M7_PAGO_NO_ENCONTRADO`
+            o detalle de validaciones).
+          example: M7_PAGO_NO_ENCONTRADO
+          title: Detail
+          oneOf:
+          - type: string
+          - additionalProperties: true
+            type: object
+          - items: {}
+            type: array
+          nullable: true
+        instance:
+          default: null
+          description: Ruta del recurso donde ocurrió el error.
+          example: /pagos/viaje-123
+          title: Instance
+          type: string
+          nullable: true
+      required:
+      - title
+      - status
+      title: Problema
+      type: object
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: Tokens JWT emitidos por M1 (Keycloak, realm `ds-2026-realm`). Los microservicios utilizan
+        `clientCredentials`; los usuarios utilizan `authorizationCode`.
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/token
+          scopes:
+            tarifas:read: Consultar parámetros tarifarios y calcular estimaciones de tarifa.
+            tarifas:write: Administrar reglas y parámetros tarifarios.
+            pagos:read: Consultar medios de pago, estado de pagos e historial financiero.
+            pagos:write: Registrar medios de pago, autorizar, capturar, cancelar con cargo y reintegrar.
+            liquidaciones:read: Consultar liquidaciones de haberes de conductores.
+            liquidaciones:write: Generar liquidaciones de haberes para conductores.
+        authorizationCode:
+          authorizationUrl: http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/auth
+          tokenUrl: http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/token
+          scopes:
+            tarifas:read: Consultar parámetros tarifarios y calcular estimaciones de tarifa.
+            tarifas:write: Administrar reglas y parámetros tarifarios.
+            pagos:read: Consultar medios de pago, estado de pagos e historial financiero.
+            pagos:write: Registrar medios de pago, autorizar, capturar, cancelar con cargo y reintegrar.
+            liquidaciones:read: Consultar liquidaciones de haberes de conductores.
+            liquidaciones:write: Generar liquidaciones de haberes para conductores.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Token JWT Bearer emitido por Keycloak (`Authorization: Bearer <token>`).'
+  parameters:
+    XRequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: 'Identificador de correlación (1 a 128 caracteres: letras, números, `.`, `_`, `-`).
+        Si se omite o es inválido, M7 genera un UUIDv4 y lo devuelve en la respuesta.'
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: ^[A-Za-z0-9._-]{1,128}$
+  headers:
+    XRequestId:
+      description: Identificador de correlación devuelto en toda respuesta de M7.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: ^[A-Za-z0-9._-]{1,128}$
+    RetryAfter:
+      description: Segundos sugeridos antes de reintentar la solicitud.
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    SolicitudInvalida:
+      description: 'Solicitud inválida: datos de negocio o formato incorrectos (RFC 9457).'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    NoAutenticado:
+      description: 'No autenticado: falta el token JWT o es inválido (RFC 9457).'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    SinPermiso:
+      description: 'Sin permiso: el token no posee el scope o rol requerido (RFC 9457).'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    NoEncontrado:
+      description: Recurso no encontrado en M7 (RFC 9457).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    Conflicto:
+      description: Conflicto de estado o regla de negocio incompatible (RFC 9457).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    NoProcesable:
+      description: 'Entidad no procesable: error de validación del esquema de entrada (RFC 9457).'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    ErrorInterno:
+      description: Error interno inesperado en M7 sin exposición de detalles sensibles (RFC 9457).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    ServicioNoDisponible:
+      description: Servicio o base de datos temporalmente no disponible (RFC 9457).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+tags:
+- name: Health
+  description: Verificación de disponibilidad del servicio y conectividad con MySQL.
+- name: Tarifas
+  description: Consulta de parámetros tarifarios y cálculo de estimaciones de viaje (RF-7.1).
+- name: Pagos
+  description: Gestión de medios de pago, autorizaciones, capturas, cargos por cancelación, reintegros
+    e historial financiero con idempotencia (RF-7.2 a RF-7.7).
+- name: Liquidaciones
+  description: Generación y consulta de liquidaciones de haberes para conductores (RF-7.8).
+servers:
+- url: /
+  description: 'Relativa al host donde se despliegue el servicio (local: http://localhost:8000)'
+- url: http://localhost:8000
+  description: Entorno de desarrollo local

@@ -33,6 +33,21 @@ operaciones_pago = _meter.create_counter(
     description="Operaciones de pago por tipo de operación y resultado",
 )
 
+llamadas_dependencias = _meter.create_counter(
+    "m7.dependencias.llamadas",
+    description="Llamadas HTTP salientes a dependencias externas por servicio y resultado",
+)
+
+reintentos_dependencias = _meter.create_counter(
+    "m7.dependencias.reintentos",
+    description="Reintentos realizados frente a fallos transitorios de dependencias externas",
+)
+
+aperturas_circuit_breaker = _meter.create_counter(
+    "m7.dependencias.circuit_breaker.aperturas",
+    description="Cantidad de veces que se abrió un Circuit Breaker por fallos consecutivos",
+)
+
 
 def medir_estimacion(fn):
     """Cuenta cada estimación de tarifa y mide cuánto tarda en calcularse."""
@@ -69,8 +84,15 @@ def medir_operacion_pago(operacion):
                     1, {"operacion": operacion, "resultado": "rechazado", "codigo": str(exc.detail)}
                 )
                 raise
-            except Exception:
-                operaciones_pago.add(1, {"operacion": operacion, "resultado": "error", "codigo": "M7_ERROR_INTERNO"})
+            except Exception as exc:
+                codigo = (
+                    "M7_DEPENDENCIA_NO_DISPONIBLE"
+                    if getattr(exc, "status", None) == 503
+                    else "M7_ERROR_INTERNO"
+                )
+                operaciones_pago.add(
+                    1, {"operacion": operacion, "resultado": "error", "codigo": codigo}
+                )
                 raise
             # Los servicios responden "... ya procesada/registrado" cuando la idempotency_key se repite
             resultado = "idempotente" if " ya " in respuesta.get("mensaje", "") else "ok"

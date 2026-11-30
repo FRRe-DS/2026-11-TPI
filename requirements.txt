@@ -9,6 +9,7 @@ cryptography>=42.0.0
 # Validación y Configuración
 pydantic>=2.6.0
 python-dotenv>=1.0.0
+PyYAML>=6.0.1
 
 # Testing y Desarrollo
 pytest>=8.0.0
