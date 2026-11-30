@@ -152,6 +152,10 @@ paths:
       summary: Listar medios de pago de un cliente
       description: Lista todos los medios de pago asociados a un cliente (RF-7.2).
       operationId: listarMediosPago
+      security:
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
       parameters:
       - name: cliente_id
         in: path
@@ -184,10 +188,6 @@ paths:
           $ref: '#/components/responses/ErrorInterno'
         '503':
           $ref: '#/components/responses/ServicioNoDisponible'
-      security:
-      - oauth2:
-        - pagos:read
-      - bearerAuth: []
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
@@ -387,6 +387,10 @@ paths:
       summary: Consultar pago de un viaje
       description: Obtiene el estado y datos del pago correspondiente a un viaje (RF-7.7).
       operationId: obtenerPagoPorViaje
+      security:
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
       parameters:
       - name: viaje_id
         in: path
@@ -418,10 +422,6 @@ paths:
           $ref: '#/components/responses/ErrorInterno'
         '503':
           $ref: '#/components/responses/ServicioNoDisponible'
-      security:
-      - oauth2:
-        - pagos:read
-      - bearerAuth: []
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
@@ -432,6 +432,10 @@ paths:
       summary: Consultar historial financiero de un viaje
       description: Obtiene el historial de operaciones financieras registradas para un viaje (RF-7.7).
       operationId: obtenerHistorialFinanciero
+      security:
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
       parameters:
       - name: viaje_id
         in: path
@@ -466,10 +470,6 @@ paths:
           $ref: '#/components/responses/ErrorInterno'
         '503':
           $ref: '#/components/responses/ServicioNoDisponible'
-      security:
-      - oauth2:
-        - pagos:read
-      - bearerAuth: []
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
@@ -526,6 +526,10 @@ paths:
       summary: Listar liquidaciones de un conductor
       description: Lista las liquidaciones registradas para un conductor ordenadas por fecha (RF-7.8).
       operationId: listarLiquidacionesConductor
+      security:
+      - oauth2:
+        - liquidaciones:read
+      - bearerAuth: []
       parameters:
       - name: conductor_id
         in: path
@@ -558,10 +562,6 @@ paths:
           $ref: '#/components/responses/ErrorInterno'
         '503':
           $ref: '#/components/responses/ServicioNoDisponible'
-      security:
-      - oauth2:
-        - liquidaciones:read
-      - bearerAuth: []
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
