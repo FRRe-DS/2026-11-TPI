@@ -54,5 +54,18 @@ class Settings:
     REDIS_TTL_PARAMETROS: int = int(os.getenv("REDIS_TTL_PARAMETROS", "300"))
     REDIS_TTL_IDEMPOTENCIA: int = int(os.getenv("REDIS_TTL_IDEMPOTENCIA", "86400"))
 
+    # Mensajería Asíncrona (RabbitMQ - RNF-10)
+    RABBITMQ_HOST: str = os.getenv("RABBITMQ_HOST", "localhost")
+    RABBITMQ_PORT: int = int(os.getenv("RABBITMQ_PORT", "5672"))
+    RABBITMQ_USER: str = os.getenv("RABBITMQ_USER", "guest")
+    RABBITMQ_PASSWORD: str = os.getenv("RABBITMQ_PASSWORD", "guest")
+    RABBITMQ_VHOST: str = os.getenv("RABBITMQ_VHOST", "/")
+    RABBITMQ_EXCHANGE: str = os.getenv("RABBITMQ_EXCHANGE", "transporte.eventos")
+    RABBITMQ_ENABLED: bool = os.getenv("RABBITMQ_ENABLED", "true").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+
 
 settings = Settings()

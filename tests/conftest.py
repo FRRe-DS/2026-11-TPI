@@ -16,6 +16,7 @@ from app.db.session import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import ParametroTarifa  # noqa: E402
 from app.core.redis import establecer_cliente_redis_para_tests  # noqa: E402
+from app.core.rabbitmq import limpiar_eventos_en_memoria  # noqa: E402
 
 try:
     import fakeredis
@@ -82,6 +83,7 @@ def client(db_session):
         yield db_session
 
     app.dependency_overrides[get_db] = _override_get_db
+    limpiar_eventos_en_memoria()
 
     fake_redis_instance = None
     if _FAKEREDIS_DISPONIBLE:

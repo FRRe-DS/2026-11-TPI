@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.clients.pasarela import pasarela_client
 from app.core.metricas import medir_operacion_pago
+from app.core.rabbitmq import publicar_evento
 from app.core.resiliencia import DependenciaNoDisponibleError
 from app.models.medios_pago import MedioPago
 from app.models.pagos import OperacionFinanciera, Pago
@@ -155,6 +156,22 @@ def autorizar_pago(datos: PagoAutorizarRequest, db: Session) -> Dict[str, Any]:
 
     db.refresh(nuevo_pago)
 
+    publicar_evento(
+        event_type="pago.autorizado",
+        data={
+            "pago_id": nuevo_pago.id,
+            "viaje_id": nuevo_pago.viaje_id,
+            "cliente_id": nuevo_pago.cliente_id,
+            "conductor_id": nuevo_pago.conductor_id,
+            "medio_pago_id": nuevo_pago.medio_pago_id,
+            "tipo_vehiculo": nuevo_pago.tipo_vehiculo,
+            "monto_estimado": float(nuevo_pago.monto_estimado),
+            "moneda": "ARS",
+            "estado": nuevo_pago.estado,
+        },
+        idempotency_key=datos.idempotency_key,
+    )
+
     return {
         "mensaje": "Pago autorizado",
         "pago": nuevo_pago.to_dict(),
@@ -260,6 +277,24 @@ def capturar_pago(datos: PagoCapturarRequest, db: Session) -> Dict[str, Any]:
 
     db.refresh(pago)
 
+    publicar_evento(
+        event_type="pago.capturado",
+        data={
+            "pago_id": pago.id,
+            "viaje_id": pago.viaje_id,
+            "cliente_id": pago.cliente_id,
+            "conductor_id": pago.conductor_id,
+            "tipo_vehiculo": pago.tipo_vehiculo,
+            "monto_estimado": float(pago.monto_estimado),
+            "monto_final": float(pago.monto_final) if pago.monto_final is not None else float(pago.monto_estimado),
+            "comision_pct": float(pago.comision_pct) if pago.comision_pct is not None else 0.0,
+            "moneda": "ARS",
+            "estado": pago.estado,
+            "capturado_en": pago.capturado_en.isoformat() if pago.capturado_en else None,
+        },
+        idempotency_key=datos.idempotency_key,
+    )
+
     return {
         "mensaje": "Pago capturado",
         "pago": pago.to_dict(),
@@ -363,6 +398,21 @@ def cancelar_pago(datos: CargoCancelacionRequest, db: Session) -> Dict[str, Any]
         ) from exc
 
     db.refresh(pago)
+
+    publicar_evento(
+        event_type="cargo_cancelacion.registrado",
+        data={
+            "pago_id": pago.id,
+            "viaje_id": pago.viaje_id,
+            "cliente_id": pago.cliente_id,
+            "tipo_vehiculo": pago.tipo_vehiculo,
+            "cargo": cargo,
+            "moneda": "ARS",
+            "estado": pago.estado,
+            "motivo": datos.motivo,
+        },
+        idempotency_key=datos.idempotency_key,
+    )
 
     return {
         "mensaje": "Cargo de cancelación registrado",
@@ -469,6 +519,21 @@ def reintegrar_pago(datos: ReintegroRequest, db: Session) -> Dict[str, Any]:
         ) from exc
 
     db.refresh(pago)
+
+    publicar_evento(
+        event_type="pago.reintegrado",
+        data={
+            "pago_id": pago.id,
+            "viaje_id": pago.viaje_id,
+            "cliente_id": pago.cliente_id,
+            "monto_reintegrado": float(datos.monto),
+            "monto_final": float(monto_total),
+            "moneda": "ARS",
+            "estado": pago.estado,
+            "motivo": datos.motivo,
+        },
+        idempotency_key=datos.idempotency_key,
+    )
 
     return {
         "mensaje": "Reintegro registrado",
