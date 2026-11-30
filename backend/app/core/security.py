@@ -1,0 +1,216 @@
+"""
+Módulo de Seguridad y Autenticación con Keycloak (RNF-12).
+Valida tokens JWT Bearer emitidos por Keycloak (realm ds-2026-realm)
+y comprueba la autorización basada en Scopes OAuth2 según docs/openapi.yml.
+"""
+import logging
+from typing import Any, Callable, Dict, List, Optional, Set
+
+import jwt
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.core.config import settings
+
+logger = logging.getLogger("m7.seguridad")
+
+# Esquema de autenticación Bearer para FastAPI / OpenAPI docs
+oauth2_scheme = HTTPBearer(auto_error=False)
+
+# Cliente JWKS en memoria (Keycloak certs cache)
+_jwks_client: Optional[jwt.PyJWKClient] = None
+_custom_key_resolver: Optional[Callable[[str], Any]] = None
+
+
+def get_jwks_client() -> jwt.PyJWKClient:
+    """Devuelve o inicializa la instancia singleton del cliente JWKS con caché."""
+    global _jwks_client
+    if _jwks_client is None:
+        _jwks_client = jwt.PyJWKClient(
+            settings.KEYCLOAK_CERTS_URL,
+            cache_jwk_set=True,
+            lifespan=3600,
+        )
+    return _jwks_client
+
+
+def set_custom_key_resolver(resolver: Optional[Callable[[str], Any]]) -> None:
+    """Permite inyectar un resolver de claves personalizado (útil para tests unitarios)."""
+    global _custom_key_resolver
+    _custom_key_resolver = resolver
+
+
+def resolver_clave_firma(token: str) -> Any:
+    """Obtiene la clave de firma pública para validar el token JWT."""
+    if _custom_key_resolver is not None:
+        return _custom_key_resolver(token)
+
+    try:
+        client = get_jwks_client()
+        signing_key = client.get_signing_key_from_jwt(token)
+        return signing_key.key
+    except Exception as exc:
+        logger.warning("Fallo al obtener la clave JWKS desde Keycloak: %s", exc)
+        raise StarletteHTTPException(
+            status_code=401,
+            detail="No fue posible verificar la firma del token con el servidor de autenticación.",
+            headers={"WWW-Authenticate": 'Bearer error="invalid_token", error_description="Key verification failed"'},
+        )
+
+
+def extraer_alcances(payload: Dict[str, Any]) -> Set[str]:
+    """Extrae todos los scopes y roles del payload JWT para autorización unificada."""
+    alcances: Set[str] = set()
+
+    # 1. Claim estándar de OAuth2: 'scope' (cadena separada por espacios o lista)
+    scope_claim = payload.get("scope")
+    if isinstance(scope_claim, str):
+        alcances.update(s.strip() for s in scope_claim.split() if s.strip())
+    elif isinstance(scope_claim, (list, tuple)):
+        alcances.update(str(s).strip() for s in scope_claim if s)
+
+    # 2. Roles de Keycloak a nivel realm ('realm_access.roles')
+    realm_roles = payload.get("realm_access", {}).get("roles", [])
+    if isinstance(realm_roles, (list, tuple)):
+        alcances.update(str(r).strip() for r in realm_roles if r)
+
+    # 3. Roles de clientes Keycloak ('resource_access.*.roles')
+    resource_access = payload.get("resource_access", {})
+    if isinstance(resource_access, dict):
+        for client_data in resource_access.values():
+            if isinstance(client_data, dict):
+                client_roles = client_data.get("roles", [])
+                if isinstance(client_roles, (list, tuple)):
+                    alcances.update(str(r).strip() for r in client_roles if r)
+
+    return alcances
+
+
+def decodificar_token(token: str) -> Dict[str, Any]:
+    """Decodifica y valida la firma, expiración y claims de un token JWT."""
+    clave = resolver_clave_firma(token)
+
+    opciones = {
+        "verify_signature": True,
+        "verify_exp": True,
+        "verify_nbf": True,
+        "verify_iat": True,
+        "verify_aud": bool(settings.KEYCLOAK_AUDIENCE),
+        "verify_iss": bool(settings.KEYCLOAK_ISSUER),
+    }
+
+    kwargs: Dict[str, Any] = {
+        "algorithms": [settings.KEYCLOAK_ALGORITHM],
+        "options": opciones,
+    }
+    if settings.KEYCLOAK_AUDIENCE:
+        kwargs["audience"] = settings.KEYCLOAK_AUDIENCE
+    if settings.KEYCLOAK_ISSUER:
+        kwargs["issuer"] = settings.KEYCLOAK_ISSUER
+
+    try:
+        payload = jwt.decode(token, clave, **kwargs)
+        return payload
+    except jwt.ExpiredSignatureError:
+        raise StarletteHTTPException(
+            status_code=401,
+            detail="El token JWT ha expirado.",
+            headers={"WWW-Authenticate": 'Bearer error="invalid_token", error_description="The token has expired"'},
+        )
+    except jwt.InvalidIssuerError:
+        raise StarletteHTTPException(
+            status_code=401,
+            detail="Emisor (iss) del token inválido.",
+            headers={"WWW-Authenticate": 'Bearer error="invalid_token", error_description="Invalid issuer"'},
+        )
+    except jwt.InvalidAudienceError:
+        raise StarletteHTTPException(
+            status_code=401,
+            detail="Audiencia (aud) del token inválida.",
+            headers={"WWW-Authenticate": 'Bearer error="invalid_token", error_description="Invalid audience"'},
+        )
+    except jwt.PyJWTError as exc:
+        raise StarletteHTTPException(
+            status_code=401,
+            detail=f"Token JWT inválido o malformado: {str(exc)}",
+            headers={"WWW-Authenticate": 'Bearer error="invalid_token", error_description="Malformed or invalid token"'},
+        )
+
+
+async def obtener_usuario_actual(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(oauth2_scheme),
+) -> Dict[str, Any]:
+    """
+    Dependencia de FastAPI para autenticar la petición.
+    Si AUTH_DISABLED=true y no se envían credenciales, permite el acceso con rol de desarrollo.
+    Si se envían credenciales o AUTH_DISABLED=false, valida estrictamente el JWT.
+    """
+    if credentials is None:
+        if settings.AUTH_DISABLED:
+            # Modo desarrollo / bypass para pruebas sin Keycloak
+            return {
+                "sub": "anonymous-dev",
+                "username": "developer",
+                "email": "dev@local",
+                "scopes": [
+                    "tarifas:read",
+                    "tarifas:write",
+                    "pagos:read",
+                    "pagos:write",
+                    "liquidaciones:read",
+                    "liquidaciones:write",
+                ],
+                "payload": {},
+            }
+        raise StarletteHTTPException(
+            status_code=401,
+            detail="Falta el encabezado de autorización Bearer.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if credentials.scheme.lower() != "bearer":
+        raise StarletteHTTPException(
+            status_code=401,
+            detail="El esquema de autenticación debe ser Bearer.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    payload = decodificar_token(credentials.credentials)
+    alcances = extraer_alcances(payload)
+
+    return {
+        "sub": payload.get("sub", ""),
+        "username": payload.get("preferred_username") or payload.get("sub", ""),
+        "email": payload.get("email"),
+        "scopes": list(alcances),
+        "payload": payload,
+    }
+
+
+def requerir_alcance(alcance_requerido: str) -> Callable[..., Any]:
+    """
+    Fábrica de dependencias para autorización RBAC / Scopes.
+    Exige que el usuario autenticado cuente con `alcance_requerido` en sus permisos.
+    """
+
+    async def dependencia_alcance(
+        usuario: Dict[str, Any] = Depends(obtener_usuario_actual),
+    ) -> Dict[str, Any]:
+        # En modo AUTH_DISABLED con usuario dev simulado, permitir
+        if settings.AUTH_DISABLED and usuario.get("sub") == "anonymous-dev":
+            return usuario
+
+        scopes_usuario = set(usuario.get("scopes", []))
+        if alcance_requerido not in scopes_usuario:
+            raise StarletteHTTPException(
+                status_code=403,
+                detail=f"Permisos insuficientes. Se requiere el alcance '{alcance_requerido}'.",
+                headers={
+                    "WWW-Authenticate": f'Bearer error="insufficient_scope", scope="{alcance_requerido}"'
+                },
+            )
+        return usuario
+
+    return dependencia_alcance
