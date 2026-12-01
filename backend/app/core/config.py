@@ -79,7 +79,10 @@ class Settings:
     RABBITMQ_M6_QUEUE: str = os.getenv("RABBITMQ_M6_QUEUE", "m7.trips")
     RABBITMQ_M6_ROUTING_KEYS: str = os.getenv(
         "RABBITMQ_M6_ROUTING_KEYS",
-        "trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado",
+        "trip.created,trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado",
+    )
+    CARGO_CANCELACION_GRACIA_SEGUNDOS: int = int(
+        os.getenv("CARGO_CANCELACION_GRACIA_SEGUNDOS", "300")
     )
     RABBITMQ_ENABLED: bool = os.getenv("RABBITMQ_ENABLED", "true").lower() in (
         "true",

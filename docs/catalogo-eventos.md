@@ -46,8 +46,9 @@ Cada mensaje debe respetar la siguiente envoltura estándar:
 | `cargo_cancelacion.registrado` | Emite | M8 (Notificaciones / Comprobantes), M6 | Ejecución exitosa de `POST /pagos/cancelar` |
 | `pago.reintegrado` | Emite | M8 (Notificaciones / Comprobantes) | Ejecución exitosa de `POST /pagos/reintegrar` (total o parcial) |
 | `liquidacion.generada` | Emite | M8 (Notificaciones a conductores) | Ejecución exitosa de `POST /liquidaciones` |
-| `viaje.finalizado` | Consume | M6 (Viajes) | Finalización de viaje para disparar el cierre/captura del cobro |
-| `viaje.cancelado` | Consume | M6 (Viajes) / M9 (Reservas) | Cancelación de viaje para aplicar cargo o liberar autorización |
+| `viaje.finalizado` / `TripCompleted` (`trip.completed`) | Consume | M6 (Viajes) | Finalización de viaje (`closure.distanceKm`, `closure.durationSeconds`) para calcular tarifa final y registrar pago |
+| `viaje.cancelado` / `TripCancelled` (`trip.cancelled`) | Consume | M6 (Viajes) / M9 (Reservas) | Cancelación de viaje; M7 evalúa regla RF-7.4 (`cancelledBy`, `previousState`, `reason`, `secondsSinceCreation`) |
+| `viaje.creado` / `TripCreated` (`trip.created`) | Consume | M6 (Viajes) | Guarda `vehicleType` y `reservationId` por `tripId` para correlacionar eventuales `TripCancelled` |
 
 ---
 
@@ -169,36 +170,70 @@ Cada mensaje debe respetar la siguiente envoltura estándar:
 
 ---
 
-## 4. Detalle de Eventos Consumidos por M7 (Consumidor)
+## 4. Detalle de Eventos Consumidos por M7 (Consumidor RabbitMQ — Integración M6)
 
-### 4.1 `viaje.finalizado`
+El worker `backend/app/core/rabbitmq_consumer.py` (servicio `consumidor_m6` en `docker-compose.yaml`) declara y enlaza la cola propia duradera **`m7.trips`** (`RABBITMQ_M6_QUEUE`) al exchange `topic` duradero **`m6.events`** (`RABBITMQ_M6_EXCHANGE`, configurable por entorno por si el consorcio unifica en `movilidad.eventos`), con las routing keys:
+`trip.created`, `trip.completed`, `trip.cancelled` (además de compatibilidad con `viaje.finalizado` y `viaje.cancelado`).
+
+### 4.1 `TripCreated` (`trip.created`)
 - **Productor:** M6 (Gestión de Viajes).
-- **Acción en M7:** Al recibir este evento, M7 utiliza la distancia y duración reales informadas para validar/calcular el importe definitivo y ejecutar la captura automática del pago previamente autorizado para `viaje_id`.
-- **Payload esperado (`data`):**
+- **Acción en M7:** Persiste el contexto mínimo (`tripId` → `vehicleType`, `reservationId`, `clientId`, `driverId`) para enriquecer un posterior `TripCancelled` (que no incluye `vehicleType` ni `reservationId`).
+
+### 4.2 `TripCompleted` (`trip.completed`) / `viaje.finalizado`
+- **Productor:** M6 (Gestión de Viajes).
+- **Acción en M7:** Lee `tripId` desde la raíz del envelope, convierte `closure.durationSeconds / 60.0` (sin redondeo prematuro), calcula y persiste la tarifa final (`POST /api/v1/tarifas/viajes/{viaje_id}/tarifa-final`) y registra el pago con `metodo` resuelto automáticamente según contrato v1.1.0 (medio predeterminado del cliente o `efectivo`, dado que M6 no envía `paymentMethod`).
+- **Ejemplo real acordado con M6:**
 ```json
 {
-  "viaje_id": "viaje-1001",
-  "cliente_id": "550e8400-e29b-41d4-a716-446655440000",
-  "conductor_id": "770e8400-e29b-41d4-a716-446655440111",
-  "tipo_vehiculo": "auto",
-  "distancia_real_km": 10.5,
-  "tiempo_real_min": 22.0,
-  "finalizado_en": "2026-11-29T15:09:45Z"
+  "eventId": "a1b2c3d4-1111-4222-8333-444455556666",
+  "eventType": "TripCompleted",
+  "eventVersion": 1,
+  "occurredAt": "2026-12-01T15:22:00.000Z",
+  "tripId": "7b0e3a8e-4f7c-4d1a-9a52-1f0c2f9d6b11",
+  "correlationId": "corr-12345",
+  "payload": {
+    "clientId": "3f1b2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+    "driverId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+    "vehicleId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5e",
+    "vehicleType": "AUTO",
+    "closure": {
+      "distanceKm": 6.4,
+      "durationSeconds": 900,
+      "finalLatitude": -27.46,
+      "finalLongitude": -58.98
+    },
+    "startedAt": "2026-12-01T15:07:00.000Z",
+    "completedAt": "2026-12-01T15:22:00.000Z",
+    "durationMinutes": 15
+  }
 }
 ```
 
-### 4.2 `viaje.cancelado`
+### 4.3 `TripCancelled` (`trip.cancelled`) / `viaje.cancelado`
 - **Productor:** M6 (Gestión de Viajes) / M9 (Reservas).
-- **Acción en M7:** Si `aplica_cargo` es `true`, M7 registra el cargo fijo de cancelación vigente para el `tipo_vehiculo` (RF-7.4). Si `aplica_cargo` es `false`, libera la autorización pendiente sin penalidad.
-- **Payload esperado (`data`):**
+- **Regla de negocio RF-7.4 en M7:** Como M6 no informa si aplica penalidad, M7 evalúa:
+  - **Aplica cargo:** `reason == CLIENT_NO_SHOW`, o bien `cancelledBy == CLIENT` con `previousState` en `DRIVER_ARRIVED`/`IN_PROGRESS` (salvo motivos exentos), o con `previousState == PENDING_ARRIVAL` cuando `reason != EXCESSIVE_DELAY` y `secondsSinceCreation >= CARGO_CANCELACION_GRACIA_SEGUNDOS` (default `300s`).
+  - **Sin cargo:** motivos ajenos al cliente (`DRIVER_NO_SHOW`, `VEHICLE_PROBLEM`, `ORIGIN_UNREACHABLE`, `SECURITY_INCIDENT`, `ADMINISTRATIVE_BLOCK`), cancelaciones de `DRIVER`/`OPERATOR` (salvo `CLIENT_NO_SHOW`), o cancelación temprana del cliente dentro del período de gracia.
+  - Si corresponde cargo, recupera `vehicleType` y `reservationId` del `TripCreated` previo y registra el cargo fijo (contrato v1.1.0: usa tarjeta/billetera del cliente o queda `pendiente` sin método hasta que registre una).
+- **Ejemplo real acordado con M6:**
 ```json
 {
-  "viaje_id": "viaje-1001",
-  "cliente_id": "550e8400-e29b-41d4-a716-446655440000",
-  "tipo_vehiculo": "auto",
-  "aplica_cargo": true,
-  "motivo": "Cliente canceló luego de asignación",
-  "cancelado_en": "2026-11-29T14:45:00Z"
+  "eventId": "b2c3d4e5-2222-4333-8444-555566667777",
+  "eventType": "TripCancelled",
+  "eventVersion": 1,
+  "occurredAt": "2026-12-01T15:10:00.000Z",
+  "tripId": "7b0e3a8e-4f7c-4d1a-9a52-1f0c2f9d6b11",
+  "correlationId": "corr-67890",
+  "payload": {
+    "requestId": "0c6a4f0e-8f43-4d3b-a3b7-6a1f2c8e9d10",
+    "clientId": "3f1b2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+    "driverId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+    "cancelledBy": "CLIENT",
+    "reason": "EXCESSIVE_DELAY",
+    "previousState": "DRIVER_ARRIVED",
+    "requiresRedispatch": false,
+    "secondsSinceCreation": 480
+  }
 }
 ```
 
