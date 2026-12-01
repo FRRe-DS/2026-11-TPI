@@ -217,45 +217,11 @@ async def dependencia_no_disponible_handler(
     )
 
 
-class ProblemaDominioError(Exception):
-    """Excepción de dominio RFC 9457 con `type` propio (ej. `/errores/...`)."""
-
-    def __init__(
-        self,
-        status: int,
-        title: str,
-        detail: Optional[Union[str, Dict[str, Any], List[Any]]] = None,
-        tipo: str = "/errores/no-procesable",
-        headers: Optional[Dict[str, str]] = None,
-    ):
-        self.status = status
-        self.title = title
-        self.detail = detail
-        self.tipo = tipo
-        self.headers = headers or {}
-        super().__init__(str(detail) if detail else title)
-
-
-async def problema_dominio_handler(
-    request: Request, exc: ProblemaDominioError
-) -> JSONResponse:
-    """Devuelve respuestas RFC 9457 para excepciones de dominio con `type` personalizado."""
-    return crear_respuesta_problema(
-        request=request,
-        status=exc.status,
-        title=exc.title,
-        detail=exc.detail,
-        tipo=exc.tipo,
-        headers=exc.headers,
-    )
-
-
 def configurar_manejadores_errores(app: FastAPI) -> None:
     """Registra los manejadores de errores RFC 9457 en la instancia de FastAPI."""
     app.add_exception_handler(
         DependenciaNoDisponibleError, dependencia_no_disponible_handler
     )
-    app.add_exception_handler(ProblemaDominioError, problema_dominio_handler)
     app.add_exception_handler(StarletteHTTPException, starlette_http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(SQLAlchemyError, sqlalchemy_exception_handler)

@@ -1,8 +1,7 @@
-from datetime import date, datetime
-import uuid
-from typing import List, Literal, Optional
+from datetime import datetime
+from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 
 class LiquidacionRequest(BaseModel):
@@ -63,64 +62,3 @@ class CrearLiquidacionResponse(BaseModel):
     mensaje: str = Field(..., examples=["Liquidación creada"])
     liquidacion: LiquidacionResponse
     idempotency_key: str
-
-
-# ==============================================================================
-# Esquemas del contrato oficial /api/v1/liquidaciones/... (Etapa 4)
-# ==============================================================================
-
-class LiquidacionNuevaV1(BaseModel):
-    """Solicitud para generar la liquidación de un beneficiario por período."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    beneficiario_id: uuid.UUID
-    periodo_desde: date
-    periodo_hasta: date
-
-
-class LiquidacionV1(BaseModel):
-    """Representación oficial de una liquidación."""
-
-    id: str
-    beneficiario_id: str
-    periodo_desde: date
-    periodo_hasta: date
-    pago_ids: List[str]
-    monto_bruto: float
-    comision_plataforma: float
-    cobrado_en_efectivo: float
-    monto_neto: float
-    moneda: Literal["ARS"] = "ARS"
-    estado: Literal["pendiente", "transferida", "anulada"]
-    referencia_transferencia: Optional[str] = None
-    creada_en: datetime
-    actualizada_en: datetime
-
-
-class PaginaLiquidacionesV1(BaseModel):
-    """Página de liquidaciones."""
-
-    page: int
-    size: int
-    total_elementos: int
-    total_paginas: int
-    items: List[LiquidacionV1]
-
-
-class TransferenciaNuevaV1(BaseModel):
-    """Datos para confirmar la transferencia de una liquidación."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    referencia_transferencia: str = Field(..., min_length=1, max_length=100)
-
-
-class SaldoV1(BaseModel):
-    """Saldo acumulado y pendiente de un beneficiario."""
-
-    beneficiario_id: str
-    saldo_pendiente_liquidar: float
-    liquidado_pendiente_transferir: float
-    total_transferido: float
-    moneda: Literal["ARS"] = "ARS"

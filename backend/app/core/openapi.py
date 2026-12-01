@@ -124,22 +124,6 @@ def _convertir_a_openapi_30(nodo: Any) -> Any:
         if clave == "const":
             resultado["enum"] = [valor]
             continue
-        if (
-            clave == "exclusiveMinimum"
-            and isinstance(valor, (int, float))
-            and not isinstance(valor, bool)
-        ):
-            resultado["minimum"] = valor
-            resultado["exclusiveMinimum"] = True
-            continue
-        if (
-            clave == "exclusiveMaximum"
-            and isinstance(valor, (int, float))
-            and not isinstance(valor, bool)
-        ):
-            resultado["maximum"] = valor
-            resultado["exclusiveMaximum"] = True
-            continue
         resultado[clave] = _convertir_a_openapi_30(valor)
 
     # Convertir `anyOf: [<schema>, {type: "null"}]` en `<schema>` + `nullable: true`

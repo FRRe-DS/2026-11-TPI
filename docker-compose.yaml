@@ -101,8 +101,6 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-admin}
       DATABASE_URL: mysql+pymysql://${MYSQL_USER:-m7}:${MYSQL_PASSWORD:-admin}@db:3306/${MYSQL_DATABASE:-m7}
       KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
-      KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
-      KEYCLOAK_ISSUER: http://localhost:8080/realms/ds-2026-realm,http://keycloak:8080/realms/ds-2026-realm
       AUTH_DISABLED: ${AUTH_DISABLED:-true}
       REDIS_HOST: redis
       REDIS_PORT: 6379

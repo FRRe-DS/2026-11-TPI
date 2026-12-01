@@ -2,7 +2,6 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.core.security import requerir_alcance
 from app.db.session import get_db
 from app.schemas.liquidaciones import (
     CrearLiquidacionResponse,
@@ -19,7 +18,6 @@ router = APIRouter(prefix="/liquidaciones", tags=["Liquidaciones"])
     response_model=CrearLiquidacionResponse,
     operation_id="crearLiquidacion",
     summary="Crear liquidación de conductor",
-    dependencies=[Depends(requerir_alcance("liquidaciones:write"))],
 )
 def crear_liquidacion(
     datos: LiquidacionRequest, db: Session = Depends(get_db)
@@ -33,7 +31,6 @@ def crear_liquidacion(
     response_model=List[LiquidacionResponse],
     operation_id="listarLiquidacionesConductor",
     summary="Listar liquidaciones de un conductor",
-    dependencies=[Depends(requerir_alcance("liquidaciones:read"))],
 )
 def listar_liquidaciones_conductor(
     conductor_id: str, db: Session = Depends(get_db)

@@ -14,7 +14,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.db.session import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import ParametroTarifa, ReglaTarifa  # noqa: E402
+from app.models import ParametroTarifa  # noqa: E402
 from app.core.redis import establecer_cliente_redis_para_tests  # noqa: E402
 from app.core.rabbitmq import limpiar_eventos_en_memoria  # noqa: E402
 
@@ -57,32 +57,6 @@ def _seed_tarifas(session) -> None:
                     minima=Decimal("500.00"),
                     cargo_cancelacion=Decimal("250.00"),
                     comision_pct=Decimal("12.00"),
-                ),
-            ]
-        )
-        session.commit()
-
-    reglas_existentes = session.scalars(select(ReglaTarifa)).all()
-    if not reglas_existentes:
-        session.add_all(
-            [
-                ReglaTarifa(
-                    tipo_vehiculo="auto",
-                    tarifa_base=Decimal("500.00"),
-                    precio_por_km=Decimal("150.00"),
-                    precio_por_minuto=Decimal("50.00"),
-                    tarifa_minima=Decimal("800.00"),
-                    cargo_cancelacion=Decimal("400.00"),
-                    activa=True,
-                ),
-                ReglaTarifa(
-                    tipo_vehiculo="moto",
-                    tarifa_base=Decimal("350.00"),
-                    precio_por_km=Decimal("100.00"),
-                    precio_por_minuto=Decimal("35.00"),
-                    tarifa_minima=Decimal("500.00"),
-                    cargo_cancelacion=Decimal("250.00"),
-                    activa=True,
                 ),
             ]
         )

@@ -2,7 +2,6 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.core.security import requerir_alcance
 from app.db.session import get_db
 from app.schemas.tarifas import (
     EstimacionRequest,
@@ -19,7 +18,6 @@ router = APIRouter(prefix="/tarifas", tags=["Tarifas"])
     response_model=List[ParametroTarifaResponse],
     operation_id="obtenerParametrosTarifa",
     summary="Obtener parámetros de tarificación",
-    dependencies=[Depends(requerir_alcance("tarifas:read"))],
 )
 def obtener_parametros(db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
     """Obtiene los parámetros actuales de tarificación configurados en la base de datos."""
@@ -31,7 +29,6 @@ def obtener_parametros(db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
     response_model=EstimacionResponse,
     operation_id="estimarTarifa",
     summary="Estimar tarifa de un viaje",
-    dependencies=[Depends(requerir_alcance("tarifas:read"))],
 )
 def estimar_tarifa(
     datos: EstimacionRequest, db: Session = Depends(get_db)

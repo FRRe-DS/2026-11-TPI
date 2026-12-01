@@ -94,15 +94,8 @@ def medir_operacion_pago(operacion):
                     1, {"operacion": operacion, "resultado": "error", "codigo": codigo}
                 )
                 raise
-            # Los servicios responden "... ya procesada/registrado" o JSONResponse(200) cuando la idempotency_key se repite
-            if isinstance(respuesta, dict):
-                resultado = "idempotente" if " ya " in respuesta.get("mensaje", "") else "ok"
-            else:
-                resultado = (
-                    "idempotente"
-                    if getattr(respuesta, "status_code", None) == 200
-                    else "ok"
-                )
+            # Los servicios responden "... ya procesada/registrado" cuando la idempotency_key se repite
+            resultado = "idempotente" if " ya " in respuesta.get("mensaje", "") else "ok"
             operaciones_pago.add(1, {"operacion": operacion, "resultado": resultado, "codigo": "OK"})
             return respuesta
 
