@@ -52,13 +52,18 @@ docker compose up -d
 ```
 > **Nota:** Keycloak se inicializará automáticamente con el Realm del proyecto en el puerto `8080`, y MySQL se levantará en el puerto `3306` ejecutando los scripts de inicialización de `init-db/`.
 
+Si ya tenías un volumen MySQL creado y la API devuelve un error `LookupError: 'AUTO' is not among the defined enum values` al estimar tarifas, ejecutá una vez esta migración desde PowerShell:
+```powershell
+Get-Content .\init-db\02-normalizar-reglas-tarifa-enum.sql | docker exec -i mysql_m7_pagos sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"'
+```
+
 ### 3. Entorno Virtual de Python y Dependencias
 
 **En Windows (PowerShell):**
 ```powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 **En macOS / Linux (Bash / Zsh):**
@@ -81,14 +86,27 @@ uvicorn main:app --reload --port 8000
 ```
 
 La documentación interactiva estará disponible en:
-- Swagger UI: [http://localhost:8000/docs](http://localhost:8000/docs)
-- Redoc: [http://localhost:8000/redoc](http://localhost:8000/redoc)
+- Swagger UI: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+- Redoc: [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
 
 ### 5. Ejecutar Pruebas Automatizadas
 
 ```bash
 pytest
 ```
+
+### 6. Ejecutar el cliente web responsive (RNF-15)
+
+Con la API M7 activa en `http://127.0.0.1:8000`, abrí otra terminal:
+
+```powershell
+cd frontend
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
+
+Abrí [http://127.0.0.1:3000](http://127.0.0.1:3000). La URL de la API se configura con `VITE_API_URL` en `frontend/.env`. El cliente incluye pantallas para estimar tarifas, administrar medios de pago, consultar pagos y revisar saldo/liquidaciones. Para compilar, lint y pruebas: `npm run build`, `npm run lint` y `npm test`.
 
 ---
 
