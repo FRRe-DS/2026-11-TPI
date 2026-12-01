@@ -1,0 +1,14 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY backend/ ./backend/
+COPY tests/e2e/consorcio_peer_app.py ./consorcio_peer_app.py
+
+ENV PYTHONPATH=/app/backend
+ENV PYTHONUNBUFFERED=1
+
+CMD ["python", "/app/consorcio_peer_app.py"]

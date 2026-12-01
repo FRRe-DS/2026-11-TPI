@@ -19,6 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.clients.consorcio import reservas_m9_client, viajes_m6_client
 from app.clients.pasarela import pasarela_client
 from app.core.contrato_utils import (
     PaginacionParams,
@@ -74,6 +75,15 @@ def crear_pago_v1(
         return respuesta_previa
 
     viaje_id_str = str(datos.viaje_id)
+    try:
+        if viajes_m6_client.habilitada:
+            viajes_m6_client.obtener_viaje(viaje_id_str)
+        if datos.reserva_id is not None and reservas_m9_client.habilitada:
+            reservas_m9_client.obtener_reserva(str(datos.reserva_id))
+    except Exception:
+        db.rollback()
+        raise
+
     tarifa_final = db.scalar(
         select(TarifaFinal).where(TarifaFinal.viaje_id == viaje_id_str)
     )
@@ -384,6 +394,10 @@ def registrar_cargo_cancelacion_v1(
         return respuesta_previa
 
     try:
+        if datos.viaje_id is not None and viajes_m6_client.habilitada:
+            viajes_m6_client.obtener_viaje(str(datos.viaje_id))
+        if datos.reserva_id is not None and reservas_m9_client.habilitada:
+            reservas_m9_client.obtener_reserva(str(datos.reserva_id))
         regla = obtener_regla_activa_dict(datos.tipo_vehiculo, db)
     except Exception:
         db.rollback()

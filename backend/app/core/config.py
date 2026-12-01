@@ -45,13 +45,19 @@ class Settings:
     KEYCLOAK_AUDIENCE: str = os.getenv("KEYCLOAK_AUDIENCE", "").strip()
     KEYCLOAK_ALGORITHM: str = os.getenv("KEYCLOAK_ALGORITHM", "RS256")
 
-    # Dependencias externas y Resiliencia (RNF-06, RNF-13)
+    # Dependencias externas y Resiliencia (RNF-06, RNF-07, RNF-13)
     # Si PASARELA_PAGO_URL está vacía, M7 opera en modo simulado local.
     PASARELA_PAGO_URL: str = os.getenv("PASARELA_PAGO_URL", "").strip()
     WEBHOOK_PASARELA_SECRET: str = os.getenv("WEBHOOK_PASARELA_SECRET", "").strip()
     M4_UBICACION_URL: str = os.getenv("M4_UBICACION_URL", "").strip()
     M6_VIAJES_URL: str = os.getenv("M6_VIAJES_URL", "").strip()
+    M8_NOTIFICACIONES_URL: str = os.getenv("M8_NOTIFICACIONES_URL", "").strip()
     M9_RESERVAS_URL: str = os.getenv("M9_RESERVAS_URL", "").strip()
+    M7_CLIENT_ID: str = os.getenv("M7_CLIENT_ID", "m7-tarifas").strip()
+    KEYCLOAK_TOKEN_URL: str = os.getenv(
+        "KEYCLOAK_TOKEN_URL",
+        f"{KEYCLOAK_ISSUER_URI or f'{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}'}/protocol/openid-connect/token",
+    )
 
     HTTP_TIMEOUT_SEGUNDOS: float = float(os.getenv("HTTP_TIMEOUT_SEGUNDOS", "2.0"))
     HTTP_MAX_REINTENTOS: int = int(os.getenv("HTTP_MAX_REINTENTOS", "3"))

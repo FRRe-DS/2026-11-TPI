@@ -55,13 +55,7 @@
           "realm": [
             "offline_access",
             "uma_authorization"
-          ],
-          "client": {
-            "account": [
-              "view-profile",
-              "manage-account"
-            ]
-          }
+          ]
         },
         "clientRole": false,
         "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
@@ -80,6 +74,38 @@
         "id": "b35ac936-5cf6-48bb-bc20-3018f48e1283",
         "name": "offline_access",
         "description": "${role_offline-access}",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
+        "attributes": {}
+      },
+      {
+        "name": "cliente",
+        "description": "Usuario cliente del sistema de viajes",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
+        "attributes": {}
+      },
+      {
+        "name": "conductor",
+        "description": "Conductor beneficiario de liquidaciones",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
+        "attributes": {}
+      },
+      {
+        "name": "operador",
+        "description": "Operador administrativo de la plataforma",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
+        "attributes": {}
+      },
+      {
+        "name": "servicio",
+        "description": "Cuenta de servicio entre microservicios del consorcio",
         "composite": false,
         "clientRole": false,
         "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
@@ -1612,5 +1638,199 @@
   },
   "clientPolicies": {
     "policies": []
-  }
+  },
+  "clients": [
+    {
+      "id": "9bd2b9c0-83b2-44af-a8c0-287482b384a2",
+      "clientId": "m7-tarifas",
+      "description": "Client confidencial del Modulo 7 (Tarifas, Pagos y Liquidaciones)",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "m7-dev-secret",
+      "redirectUris": [],
+      "webOrigins": ["*"],
+      "bearerOnly": false,
+      "consentRequired": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "tarifas:read",
+        "tarifas:write",
+        "pagos:read",
+        "pagos:write",
+        "liquidaciones:read",
+        "liquidaciones:write"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ]
+    },
+    {
+      "id": "591082cb-a1df-4245-9531-c51ba8438f98",
+      "clientId": "m7-pruebas",
+      "description": "Client publico para pruebas E2E en Keycloak local",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "redirectUris": [],
+      "webOrigins": ["*"],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "tarifas:read",
+        "tarifas:write",
+        "pagos:read",
+        "pagos:write",
+        "liquidaciones:read",
+        "liquidaciones:write"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ]
+    },
+    {
+      "id": "711082cb-a1df-4245-9531-c51ba8438f01",
+      "clientId": "m7-pruebas-cliente",
+      "description": "Client publico con alcances exclusivos de pasajero/cliente",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "redirectUris": [],
+      "webOrigins": ["*"],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "tarifas:read",
+        "pagos:read",
+        "pagos:write"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ]
+    },
+    {
+      "id": "711082cb-a1df-4245-9531-c51ba8438f02",
+      "clientId": "m7-pruebas-conductor",
+      "description": "Client publico con alcances exclusivos de conductor",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "redirectUris": [],
+      "webOrigins": ["*"],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "tarifas:read",
+        "liquidaciones:read"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "b5123141-fa90-47c0-b68f-d9dc3967ad98",
+      "username": "service-account-m7-tarifas",
+      "enabled": true,
+      "serviceAccountClientId": "m7-tarifas",
+      "realmRoles": [
+        "servicio"
+      ]
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "username": "cliente-e2e",
+      "email": "cliente@e2e.local",
+      "firstName": "Ana",
+      "lastName": "Cliente",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "e2e-pass-123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "cliente"
+      ]
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "username": "conductor-e2e",
+      "email": "conductor@e2e.local",
+      "firstName": "Luis",
+      "lastName": "Conductor",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "e2e-pass-123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "conductor"
+      ]
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "username": "operador-e2e",
+      "email": "operador@e2e.local",
+      "firstName": "Carla",
+      "lastName": "Operadora",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "e2e-pass-123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "operador"
+      ]
+    }
+  ]
 }
