@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.errors import (
+    TITULOS_HTTP,
     configurar_manejadores_errores,
+    crear_respuesta_problema,
     normalizar_o_generar_request_id,
 )
 from app.core.openapi import TAGS_METADATA, configurar_openapi
@@ -46,6 +48,60 @@ app.add_middleware(
 configurar_manejadores_errores(app)
 app.include_router(api_router)
 configurar_openapi(app)
+
+LIMITE_CUERPO_BYTES = 1024 * 1024  # 1 MiB
+METODOS_CON_CUERPO = {"POST", "PUT", "PATCH"}
+
+
+@app.middleware("http")
+async def validar_cuerpo_middleware(request: Request, call_next):
+    """Valida límite de 1 MiB (413) y Content-Type application/json (415) según contrato."""
+    if request.method in METODOS_CON_CUERPO:
+        content_length_raw = request.headers.get("content-length")
+        if content_length_raw is not None:
+            try:
+                content_length = int(content_length_raw)
+            except ValueError:
+                return crear_respuesta_problema(
+                    request=request,
+                    status=400,
+                    title=TITULOS_HTTP[400],
+                    detail="Encabezado Content-Length inválido",
+                    tipo="about:blank",
+                )
+            if content_length > LIMITE_CUERPO_BYTES:
+                return crear_respuesta_problema(
+                    request=request,
+                    status=413,
+                    title=TITULOS_HTTP[413],
+                    detail="El cuerpo supera 1 MiB",
+                    tipo="about:blank",
+                )
+
+        body = await request.body()
+        if len(body) > LIMITE_CUERPO_BYTES:
+            return crear_respuesta_problema(
+                request=request,
+                status=413,
+                title=TITULOS_HTTP[413],
+                detail="El cuerpo supera 1 MiB",
+                tipo="about:blank",
+            )
+
+        if len(body) > 0:
+            content_type = (
+                request.headers.get("content-type", "").split(";")[0].strip().lower()
+            )
+            if content_type != "application/json":
+                return crear_respuesta_problema(
+                    request=request,
+                    status=415,
+                    title=TITULOS_HTTP[415],
+                    detail="El Content-Type del cuerpo debe ser application/json",
+                    tipo="about:blank",
+                )
+
+    return await call_next(request)
 
 
 @app.middleware("http")
