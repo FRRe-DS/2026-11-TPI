@@ -40,7 +40,7 @@ export default function () {
   const payload = JSON.stringify({
     tipo_vehiculo: VEHICULOS[Math.floor(Math.random() * VEHICULOS.length)],
     distancia_km: Math.round((1 + Math.random() * 30) * 10) / 10,
-    duracion_min: Math.round((5 + Math.random() * 60) * 10) / 10,
+    duracion_estimada_min: Math.round((5 + Math.random() * 60) * 10) / 10,
   });
 
   const estimar = http.post(`${BASE_URL}/api/v1/tarifas/estimaciones`, payload, {

@@ -47,12 +47,12 @@ def test_flujo_completo_contrato_v1(api):
     # 2. Estimación de tarifa (tolera mayúsculas de M4/M9)
     r = api.post(
         "/api/v1/tarifas/estimaciones",
-        json={"tipo_vehiculo": "AUTO", "distancia_km": 10.0, "duracion_min": 20.0},
+        json={"tipo_vehiculo": "AUTO", "distancia_km": 10.0, "duracion_estimada_min": 20.0},
         headers=headers_base,
     )
     assert r.status_code == 200, r.text
     estimacion = r.json()
-    assert estimacion["total"] == 3000.0
+    assert estimacion["desglose"]["total"] == 3000.0
     assert estimacion["moneda"] == "ARS"
 
     # 3. Tarifa final única del viaje
