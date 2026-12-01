@@ -135,7 +135,7 @@ npx --yes @apidevtools/swagger-cli validate docs/openapi.yml
 El contrato de comunicación asíncrona de M7 se encuentra documentado en [docs/catalogo-eventos.md](docs/catalogo-eventos.md), detallando:
 *   Formato estándar de mensajes (*Envelope* JSON en `snake_case` con `event_id`, `correlation_id` e `idempotency_key`).
 *   Eventos emitidos por M7 hacia otros módulos (`pago.autorizado`, `pago.capturado`, `pago.fallido`, `cargo_cancelacion.registrado`, `pago.reintegrado` y `liquidacion.generada`).
-*   Consumidor adaptable para eventos de M6/M9 en `backend/app/core/rabbitmq_consumer.py` (`python -m app.core.rabbitmq_consumer`), configurable por entorno (`RABBITMQ_M6_EXCHANGE`, `RABBITMQ_M6_QUEUE`, `RABBITMQ_M6_ROUTING_KEYS`), con deduplicación por `event_id` y soporte dual para `viaje.finalizado`/`viaje.cancelado` y `TripCompleted`/`TripCancelled` (`durationSeconds`).
+*   Consumidor adaptable para eventos de M6/M9 en `backend/app/core/rabbitmq_consumer.py` (servicio `consumidor_m6` en `docker-compose.yaml` o `python -m app.core.rabbitmq_consumer`), que declara la cola duradera `m7.trips` enlazada a `m6.events` (`RABBITMQ_M6_EXCHANGE`, `RABBITMQ_M6_ROUTING_KEYS`), soporta el formato real de M6 (`tripId` en raíz, `TripCreated`, `TripCompleted` con `closure.durationSeconds / 60` y `TripCancelled` con regla RF-7.4 en M7) y deduplica por `eventId` (RNF-09).
 
 ## 🧪 Pruebas E2E y Carga del Contrato Oficial (`/api/v1/...`)
 
