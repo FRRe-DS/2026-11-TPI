@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS pagos_contrato (
   monto              DECIMAL(12,2) NOT NULL CHECK (monto > 0),
   monto_reembolsado  DECIMAL(12,2) NOT NULL DEFAULT 0 CHECK (monto_reembolsado >= 0),
   moneda             CHAR(3) NOT NULL DEFAULT 'ARS',
-  metodo             VARCHAR(20) NOT NULL CHECK (metodo IN ('tarjeta', 'efectivo', 'billetera_virtual')),
+  metodo             VARCHAR(20) NULL CHECK (metodo IS NULL OR metodo IN ('tarjeta', 'efectivo', 'billetera_virtual')),
   estado             VARCHAR(30) NOT NULL CHECK (estado IN ('pendiente', 'aprobado', 'rechazado', 'reembolsado_parcial', 'reembolsado')),
   referencia_externa VARCHAR(255) NULL,
   liquidacion_id     CHAR(36) NULL,
@@ -165,6 +165,19 @@ CREATE TABLE IF NOT EXISTS claves_idempotencia (
   respuesta_json JSON NULL,
   creado_en      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   actualizado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS medios_pago_contrato (
+  id              CHAR(36) PRIMARY KEY,
+  cliente_id      CHAR(36) NOT NULL,
+  tipo            VARCHAR(20) NOT NULL CHECK (tipo IN ('tarjeta', 'billetera_virtual', 'efectivo')),
+  token_pasarela  VARCHAR(255) NULL,
+  ultimos_4       CHAR(4) NULL CHECK (ultimos_4 IS NULL OR ultimos_4 REGEXP '^[0-9]{4}$'),
+  alias           VARCHAR(50) NULL,
+  predeterminado  BOOLEAN NOT NULL DEFAULT FALSE,
+  activo          BOOLEAN NOT NULL DEFAULT TRUE,
+  creado_en       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  dado_de_baja_en DATETIME NULL
 );
 
 -- Semilla inicial de reglas_tarifa a partir de parametros_tarifa

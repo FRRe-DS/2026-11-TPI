@@ -46,7 +46,7 @@ def estimar_tarifa_v1(
     status_code=status.HTTP_201_CREATED,
     operation_id="calcularTarifaFinal",
     summary="Calcular y registrar la tarifa final de un viaje terminado",
-    dependencies=[Depends(requerir_alcance("tarifas:write"))],
+    dependencies=[Depends(requerir_alcance("tarifas:write", solo_operador_o_servicio=True))],
 )
 def calcular_tarifa_final_v1(
     viaje_id: uuid.UUID,
@@ -104,7 +104,7 @@ def listar_reglas_v1(
     status_code=status.HTTP_201_CREATED,
     operation_id="crearRegla",
     summary="Crear una regla de tarifa",
-    dependencies=[Depends(requerir_alcance("tarifas:write"))],
+    dependencies=[Depends(requerir_alcance("tarifas:write", solo_operador_o_servicio=True))],
 )
 def crear_regla_v1(
     datos: ReglaTarifaNuevaV1,
@@ -137,7 +137,7 @@ def obtener_regla_v1(
     response_model=ReglaTarifaV1,
     operation_id="actualizarRegla",
     summary="Modificar una regla de tarifa",
-    dependencies=[Depends(requerir_alcance("tarifas:write"))],
+    dependencies=[Depends(requerir_alcance("tarifas:write", solo_operador_o_servicio=True))],
 )
 def actualizar_regla_v1(
     regla_id: uuid.UUID,

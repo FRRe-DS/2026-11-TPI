@@ -71,10 +71,14 @@ def extraer_alcances(payload: Dict[str, Any]) -> Set[str]:
     elif isinstance(scope_claim, (list, tuple)):
         alcances.update(str(s).strip() for s in scope_claim if s)
 
-    # 2. Roles de Keycloak a nivel realm ('realm_access.roles')
+    # 2. Roles de Keycloak a nivel realm ('realm_access.roles') y claim plano ('roles' de m7-token)
     realm_roles = payload.get("realm_access", {}).get("roles", [])
     if isinstance(realm_roles, (list, tuple)):
         alcances.update(str(r).strip() for r in realm_roles if r)
+
+    top_roles = payload.get("roles", [])
+    if isinstance(top_roles, (list, tuple)):
+        alcances.update(str(r).strip() for r in top_roles if r)
 
     # 3. Roles de clientes Keycloak ('resource_access.*.roles')
     resource_access = payload.get("resource_access", {})
@@ -203,10 +207,27 @@ async def obtener_usuario_actual(
     }
 
 
-def requerir_alcance(alcance_requerido: str) -> Callable[..., Any]:
+ROLES_ADMINISTRATIVOS_O_SERVICIO = frozenset(
+    {
+        "OPERADOR",
+        "ADMIN",
+        "SERVICIO",
+        "TARIFAS-BE",
+        "VIAJES-BE",
+        "RESERVAS-BE",
+    }
+)
+
+
+def requerir_alcance(
+    alcance_requerido: str,
+    solo_operador_o_servicio: bool = False,
+) -> Callable[..., Any]:
     """
     Fábrica de dependencias para autorización RBAC / Scopes.
     Exige que el usuario autenticado cuente con `alcance_requerido` en sus permisos.
+    Si `solo_operador_o_servicio=True`, bloquea con 403 a tokens de persona
+    (`CLIENTE` o `CONDUCTOR`) que no tengan rol `OPERADOR`/`ADMIN`/`SERVICIO`.
     """
 
     async def dependencia_alcance(
@@ -225,6 +246,17 @@ def requerir_alcance(alcance_requerido: str) -> Callable[..., Any]:
                     "WWW-Authenticate": f'Bearer error="insufficient_scope", scope="{alcance_requerido}"'
                 },
             )
+
+        if solo_operador_o_servicio:
+            roles = _extraer_roles_usuario(usuario)
+            es_persona = "CLIENTE" in roles or "CONDUCTOR" in roles
+            es_autorizado = bool(roles & ROLES_ADMINISTRATIVOS_O_SERVICIO)
+            if es_persona and not es_autorizado:
+                raise StarletteHTTPException(
+                    status_code=403,
+                    detail="Permisos insuficientes. Esta operación requiere rol OPERADOR o cuenta de servicio.",
+                )
+
         return usuario
 
     return dependencia_alcance
@@ -252,13 +284,21 @@ def validar_webhook_secret(
 
 
 def _extraer_roles_usuario(usuario: Dict[str, Any]) -> Set[str]:
-    """Obtiene los roles normalizados en mayúsculas desde el payload JWT o scopes."""
+    """Obtiene los roles normalizados en mayúsculas desde el payload JWT (incluyendo `roles` de m7-token)."""
     roles: Set[str] = set()
     payload = usuario.get("payload") or {}
     if isinstance(payload, dict):
         for r in payload.get("realm_access", {}).get("roles", []) or []:
             if r:
                 roles.add(str(r).strip().upper())
+        top_roles = payload.get("roles")
+        if isinstance(top_roles, (list, tuple)):
+            for r in top_roles:
+                if r:
+                    roles.add(str(r).strip().upper())
+        single_role = payload.get("role")
+        if isinstance(single_role, str) and single_role.strip():
+            roles.add(single_role.strip().upper())
         for client_data in (payload.get("resource_access") or {}).values():
             if isinstance(client_data, dict):
                 for r in client_data.get("roles", []) or []:
@@ -273,12 +313,12 @@ def _extraer_roles_usuario(usuario: Dict[str, Any]) -> Set[str]:
 def es_rol_restringido(usuario: Dict[str, Any], rol_objetivo: str) -> bool:
     """
     Indica si el usuario posee el rol de persona (`CLIENTE` o `CONDUCTOR`)
-    y no tiene un rol administrativo (`OPERADOR` / `ADMIN`).
+    y no tiene un rol administrativo (`OPERADOR` / `ADMIN` / `SERVICIO`).
     """
     if settings.AUTH_DISABLED and usuario.get("sub") == "anonymous-dev":
         return False
     roles = _extraer_roles_usuario(usuario)
-    if "OPERADOR" in roles or "ADMIN" in roles:
+    if roles & ROLES_ADMINISTRATIVOS_O_SERVICIO:
         return False
     return rol_objetivo.strip().upper() in roles
 

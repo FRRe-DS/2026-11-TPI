@@ -6,7 +6,7 @@ load_dotenv()
 
 class Settings:
     PROJECT_NAME: str = "M7 - Tarifas, Pagos y Liquidaciones"
-    VERSION: str = "1.0.0"
+    VERSION: str = "1.1.0"
 
     # Configuración de base de datos MySQL
     DB_HOST: str = os.getenv("DB_HOST", "localhost")

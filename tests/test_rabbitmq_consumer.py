@@ -142,3 +142,31 @@ def test_normalizar_evento_m6_convierte_duration_seconds():
     assert ev["tipo_vehiculo"] == "moto"
     assert ev["distancia_km"] == 4.2
     assert ev["duracion_min"] == 7.5
+
+
+def test_trip_completed_sin_payment_method_usa_efectivo_por_defecto_v1_1(db_session):
+    viaje_id = str(uuid.uuid4())
+    cliente_id = str(uuid.uuid4())
+    driver_id = str(uuid.uuid4())
+
+    evento_m6_sin_metodo = {
+        "eventId": str(uuid.uuid4()),
+        "eventType": "TripCompleted",
+        "payload": {
+            "tripId": viaje_id,
+            "clientId": cliente_id,
+            "driverId": driver_id,
+            "vehicleType": "AUTO",
+            "closure": {"distanceKm": 10.0, "durationSeconds": 1200},
+        },
+    }
+    res = procesar_evento_m6(evento_m6_sin_metodo, db_session)
+    assert res["status"] == "procesado"
+    assert res["resultado"]["pago_registrado"] is True
+
+    pago = db_session.scalar(
+        select(PagoContrato).where(PagoContrato.viaje_id == viaje_id)
+    )
+    assert pago is not None
+    assert pago.metodo == "efectivo"
+    assert pago.estado == "aprobado"

@@ -174,7 +174,7 @@ class ReintegroResponse(BaseModel):
 # ==============================================================================
 
 class PagoNuevoV1(BaseModel):
-    """Solicitud de registro de pago de un viaje según el contrato oficial."""
+    """Solicitud de registro de pago de un viaje según el contrato oficial v1.1.0."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -183,7 +183,10 @@ class PagoNuevoV1(BaseModel):
     cliente_id: uuid.UUID
     beneficiario_id: uuid.UUID
     monto: float = Field(..., gt=0, examples=[3000.0])
-    metodo: Literal["tarjeta", "efectivo", "billetera_virtual"]
+    metodo: Optional[Literal["tarjeta", "efectivo", "billetera_virtual"]] = Field(
+        default=None,
+        description="Opcional. Si no llega, M7 usa el medio predeterminado del cliente o efectivo.",
+    )
 
 
 class PagoV1(BaseModel):
@@ -198,7 +201,7 @@ class PagoV1(BaseModel):
     monto: float
     monto_reembolsado: float
     moneda: Literal["ARS"] = "ARS"
-    metodo: Literal["tarjeta", "efectivo", "billetera_virtual"]
+    metodo: Optional[Literal["tarjeta", "efectivo", "billetera_virtual"]] = None
     estado: Literal[
         "pendiente",
         "aprobado",
@@ -240,7 +243,10 @@ class CargoCancelacionNuevoV1(BaseModel):
     reserva_id: Optional[uuid.UUID] = None
     cliente_id: uuid.UUID
     tipo_vehiculo: Literal["auto", "moto"]
-    metodo: Literal["tarjeta", "billetera_virtual"]
+    metodo: Optional[Literal["tarjeta", "billetera_virtual"]] = Field(
+        default=None,
+        description="Opcional. No se acepta efectivo; si se omite, M7 usa tarjeta o billetera del cliente.",
+    )
     motivo: str = Field(..., min_length=1, max_length=500)
 
     @field_validator("tipo_vehiculo", mode="before")

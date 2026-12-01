@@ -16,7 +16,7 @@ info:
     - **Idempotencia (RF-7.6):** Las operaciones de pago y liquidación requieren `idempotency_key`\n \
     \ para evitar cobros, reintegros o liquidaciones duplicadas ante reintentos.\n- **Moneda:** Importes\
     \ expresados en pesos argentinos (`ARS`) con hasta dos decimales.\n"
-  version: 1.0.0
+  version: 1.1.0
 paths:
   /tarifas/parametros:
     get:
@@ -1413,6 +1413,218 @@ paths:
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/medios-pago:
+    post:
+      tags:
+      - Medios de pago
+      summary: Registrar un medio de pago del cliente
+      description: Registra un medio de pago tokenizado o en efectivo para el cliente.
+      operationId: registrarMedioPagoV1
+      security:
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MedioPagoNuevoV1'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedioPagoV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+            Location:
+              $ref: '#/components/headers/Location'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    get:
+      tags:
+      - Medios de pago
+      summary: Listar los medios de pago
+      description: Lista los medios de pago vigentes del cliente (primero el predeterminado).
+      operationId: listarMediosPagoV1
+      security:
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
+      parameters:
+      - name: cliente_id
+        in: query
+        required: false
+        schema:
+          title: Cliente Id
+          type: string
+          format: uuid
+          nullable: true
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          description: Número de página, desde 0.
+          default: 0
+          title: Page
+        description: Número de página, desde 0.
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Elementos por página (máx. 100).
+          default: 20
+          title: Size
+        description: Elementos por página (máx. 100).
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaMediosPagoV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/medios-pago/{medio_pago_id}:
+    patch:
+      tags:
+      - Medios de pago
+      summary: Elegir el medio predeterminado o cambiar su alias
+      description: Actualiza el alias o marca un medio vigente como predeterminado.
+      operationId: actualizarMedioPago
+      security:
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
+      parameters:
+      - name: medio_pago_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Medio Pago Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MedioPagoCambiosV1'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedioPagoV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    delete:
+      tags:
+      - Medios de pago
+      summary: Dar de baja un medio de pago
+      description: Realiza la baja lógica de un medio de pago preservando el historial financiero.
+      operationId: eliminarMedioPago
+      security:
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
+      parameters:
+      - name: medio_pago_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Medio Pago Id
+      responses:
+        '204':
+          description: Successful Response
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
   /liquidaciones:
     post:
       tags:
@@ -1912,11 +2124,13 @@ components:
           - moto
           title: Tipo Vehiculo
         metodo:
+          title: Metodo
+          description: Opcional. No se acepta efectivo; si se omite, M7 usa tarjeta o billetera del cliente.
           type: string
           enum:
           - tarjeta
           - billetera_virtual
-          title: Metodo
+          nullable: true
         motivo:
           type: string
           maxLength: 500
@@ -1927,7 +2141,6 @@ components:
       required:
       - cliente_id
       - tipo_vehiculo
-      - metodo
       - motivo
       title: CargoCancelacionNuevoV1
       description: Solicitud de cargo fijo por cancelación (no acepta efectivo).
@@ -2415,6 +2628,26 @@ components:
       - actualizada_en
       title: LiquidacionV1
       description: Representación oficial de una liquidación.
+    MedioPagoCambiosV1:
+      properties:
+        predeterminado:
+          title: Predeterminado
+          description: Si es `true`, pasa a ser el medio predeterminado del cliente.
+          type: boolean
+          enum:
+          - true
+          nullable: true
+        alias:
+          title: Alias
+          description: Nuevo alias del medio de pago.
+          type: string
+          maxLength: 50
+          minLength: 1
+          nullable: true
+      additionalProperties: false
+      type: object
+      title: MedioPagoCambiosV1
+      description: Campos modificables en PATCH /api/v1/medios-pago/{medio_pago_id}.
     MedioPagoCreateResponse:
       properties:
         id:
@@ -2455,6 +2688,52 @@ components:
       - predeterminado
       title: MedioPagoCreateResponse
       description: Representación de un medio de pago recién registrado.
+    MedioPagoNuevoV1:
+      properties:
+        cliente_id:
+          type: string
+          format: uuid
+          title: Cliente Id
+        tipo:
+          type: string
+          enum:
+          - tarjeta
+          - billetera_virtual
+          - efectivo
+          title: Tipo
+        token_pasarela:
+          title: Token Pasarela
+          description: Token provisto por la pasarela (requerido para tarjeta/billetera; prohibido en
+            efectivo).
+          type: string
+          maxLength: 255
+          minLength: 1
+          nullable: true
+        ultimos_4:
+          title: Ultimos 4
+          description: Últimos 4 dígitos de la tarjeta (solo para tipo `tarjeta`).
+          type: string
+          pattern: ^[0-9]{4}$
+          nullable: true
+        alias:
+          title: Alias
+          description: Nombre descriptivo elegido por el cliente.
+          type: string
+          maxLength: 50
+          minLength: 1
+          nullable: true
+        predeterminado:
+          type: boolean
+          title: Predeterminado
+          description: Si es `true`, pasa a ser el medio predeterminado del cliente.
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - cliente_id
+      - tipo
+      title: MedioPagoNuevoV1
+      description: Solicitud para registrar un medio de pago del cliente (contrato v1.1.0).
     MedioPagoRequest:
       properties:
         cliente_id:
@@ -2537,6 +2816,45 @@ components:
       - predeterminado
       title: MedioPagoResponse
       description: Representación completa de un medio de pago almacenado.
+    MedioPagoV1:
+      properties:
+        id:
+          type: string
+          title: Id
+        cliente_id:
+          type: string
+          title: Cliente Id
+        tipo:
+          type: string
+          enum:
+          - tarjeta
+          - billetera_virtual
+          - efectivo
+          title: Tipo
+        ultimos_4:
+          title: Ultimos 4
+          type: string
+          nullable: true
+        alias:
+          title: Alias
+          type: string
+          nullable: true
+        predeterminado:
+          type: boolean
+          title: Predeterminado
+        creado_en:
+          type: string
+          format: date-time
+          title: Creado En
+      type: object
+      required:
+      - id
+      - cliente_id
+      - tipo
+      - predeterminado
+      - creado_en
+      title: MedioPagoV1
+      description: Representación oficial de un medio de pago (nunca expone `token_pasarela`).
     MovimientoV1:
       properties:
         id:
@@ -2661,6 +2979,34 @@ components:
       - items
       title: PaginaLiquidacionesV1
       description: Página de liquidaciones.
+    PaginaMediosPagoV1:
+      properties:
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total_elementos:
+          type: integer
+          title: Total Elementos
+        total_paginas:
+          type: integer
+          title: Total Paginas
+        items:
+          items:
+            $ref: '#/components/schemas/MedioPagoV1'
+          type: array
+          title: Items
+      type: object
+      required:
+      - page
+      - size
+      - total_elementos
+      - total_paginas
+      - items
+      title: PaginaMediosPagoV1
+      description: Página de medios de pago vigentes.
     PaginaMovimientosV1:
       properties:
         page:
@@ -2879,12 +3225,14 @@ components:
           title: Monto
           example: 3000.0
         metodo:
+          title: Metodo
+          description: Opcional. Si no llega, M7 usa el medio predeterminado del cliente o efectivo.
           type: string
           enum:
           - tarjeta
           - efectivo
           - billetera_virtual
-          title: Metodo
+          nullable: true
       additionalProperties: false
       type: object
       required:
@@ -2892,9 +3240,8 @@ components:
       - cliente_id
       - beneficiario_id
       - monto
-      - metodo
       title: PagoNuevoV1
-      description: Solicitud de registro de pago de un viaje según el contrato oficial.
+      description: Solicitud de registro de pago de un viaje según el contrato oficial v1.1.0.
     PagoOperacionResponse:
       properties:
         mensaje:
@@ -3037,12 +3384,13 @@ components:
           title: Moneda
           default: ARS
         metodo:
+          title: Metodo
           type: string
           enum:
           - tarjeta
           - efectivo
           - billetera_virtual
-          title: Metodo
+          nullable: true
         estado:
           type: string
           enum:
@@ -3071,7 +3419,6 @@ components:
       - cliente_id
       - monto
       - monto_reembolsado
-      - metodo
       - estado
       - creado_en
       - actualizado_en
@@ -3708,6 +4055,8 @@ tags:
 - name: Pagos
   description: Gestión de medios de pago, autorizaciones, capturas, cargos por cancelación, reintegros
     e historial financiero con idempotencia (RF-7.2 a RF-7.7).
+- name: Medios de pago
+  description: Medios de pago tokenizados o en efectivo que registra cada cliente (RF-7.2, v1.1.0).
 - name: Liquidaciones
   description: Generación y consulta de liquidaciones de haberes para conductores (RF-7.8).
 servers:

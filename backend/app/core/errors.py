@@ -13,6 +13,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Union
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -136,7 +137,9 @@ def crear_respuesta_problema(
         "instance": request.url.path,
     }
     if detail is not None:
-        contenido["detail"] = detail
+        contenido["detail"] = jsonable_encoder(
+            detail, custom_encoder={Exception: str}
+        )
 
     return JSONResponse(
         status_code=status,

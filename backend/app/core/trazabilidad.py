@@ -31,6 +31,7 @@ CLAVES_SENSIBLES = frozenset(
         "passwd",
         "secret",
         "token",
+        "token_pasarela",
         "access_token",
         "refresh_token",
         "authorization",

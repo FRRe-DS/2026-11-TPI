@@ -145,7 +145,7 @@ class PagoContrato(Base):
         Numeric(12, 2), nullable=False, default=0
     )
     moneda: Mapped[str] = mapped_column(String(3), nullable=False, default="ARS")
-    metodo: Mapped[str] = mapped_column(String(20), nullable=False)
+    metodo: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     estado: Mapped[str] = mapped_column(String(30), nullable=False)
     referencia_externa: Mapped[Optional[str]] = mapped_column(
         String(255), nullable=True

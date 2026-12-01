@@ -42,6 +42,10 @@ from app.schemas.pagos import (
     PagoNuevoV1,
     ReembolsoNuevoV1,
 )
+from app.services.medios_pago_v1 import (
+    resolver_metodo_cargo_cancelacion,
+    resolver_metodo_pago_viaje,
+)
 from app.services.tarifas_v1 import obtener_regla_activa_dict
 
 
@@ -114,7 +118,13 @@ def crear_pago_v1(
             tipo="/errores/pago-existente",
         )
 
-    if datos.metodo != "efectivo":
+    metodo_resuelto = (
+        datos.metodo
+        if datos.metodo is not None
+        else resolver_metodo_pago_viaje(str(datos.cliente_id), db)
+    )
+
+    if metodo_resuelto != "efectivo":
         try:
             pasarela_client.autorizar(
                 viaje_id=viaje_id_str,
@@ -128,7 +138,7 @@ def crear_pago_v1(
 
     ahora = datetime.now()
     actor = str(usuario.get("sub") or "sistema")
-    estado_inicial = "aprobado" if datos.metodo == "efectivo" else "pendiente"
+    estado_inicial = "aprobado" if metodo_resuelto == "efectivo" else "pendiente"
 
     pago = PagoContrato(
         id=str(uuid.uuid4()),
@@ -140,7 +150,7 @@ def crear_pago_v1(
         monto=monto_solicitado,
         monto_reembolsado=Decimal("0.00"),
         moneda="ARS",
-        metodo=datos.metodo,
+        metodo=metodo_resuelto,
         estado=estado_inicial,
         referencia_externa=None,
         creado_en=ahora,
@@ -157,7 +167,7 @@ def crear_pago_v1(
             monto=monto_solicitado,
             fecha=ahora,
             actor=actor,
-            detalle=f"Pago de viaje registrado ({datos.metodo})",
+            detalle=f"Pago de viaje registrado ({metodo_resuelto})",
         )
     )
     if estado_inicial == "aprobado":
@@ -413,16 +423,23 @@ def registrar_cargo_cancelacion_v1(
             tipo="/errores/cargo-existente",
         )
 
-    try:
-        pasarela_client.autorizar(
-            viaje_id=str(datos.viaje_id or datos.reserva_id),
-            cliente_id=str(datos.cliente_id),
-            monto=float(cargo),
-            idempotency_key=idempotency_key,
-        )
-    except Exception:
-        db.rollback()
-        raise
+    metodo_resuelto = (
+        datos.metodo
+        if datos.metodo is not None
+        else resolver_metodo_cargo_cancelacion(str(datos.cliente_id), db)
+    )
+
+    if metodo_resuelto is not None:
+        try:
+            pasarela_client.autorizar(
+                viaje_id=str(datos.viaje_id or datos.reserva_id),
+                cliente_id=str(datos.cliente_id),
+                monto=float(cargo),
+                idempotency_key=idempotency_key,
+            )
+        except Exception:
+            db.rollback()
+            raise
 
     ahora = datetime.now()
     actor = str(usuario.get("sub") or "sistema")
@@ -436,7 +453,7 @@ def registrar_cargo_cancelacion_v1(
         monto=cargo,
         monto_reembolsado=Decimal("0.00"),
         moneda="ARS",
-        metodo=datos.metodo,
+        metodo=metodo_resuelto,
         estado="pendiente",
         referencia_externa=None,
         creado_en=ahora,
