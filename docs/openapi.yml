@@ -101,6 +101,299 @@ paths:
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/tarifas/estimaciones:
+    post:
+      tags:
+      - Tarifas
+      summary: Estimar la tarifa de un viaje
+      description: Calcula la estimación de tarifa con la regla activa (sin persistir).
+      operationId: estimarTarifaV1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstimacionNuevaV1'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstimacionV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - HTTPBearer: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/tarifas/viajes/{viaje_id}/tarifa-final:
+    post:
+      tags:
+      - Tarifas
+      summary: Calcular y registrar la tarifa final de un viaje terminado
+      description: Calcula y registra la tarifa final única de un viaje terminado.
+      operationId: calcularTarifaFinal
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: viaje_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Viaje Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TarifaFinalNuevaV1'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TarifaFinalV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    get:
+      tags:
+      - Tarifas
+      summary: Consultar la tarifa final de un viaje
+      description: Consulta la tarifa final registrada para un viaje.
+      operationId: obtenerTarifaFinal
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: viaje_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Viaje Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TarifaFinalV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/tarifas/reglas:
+    get:
+      tags:
+      - Tarifas
+      summary: Listar las reglas de tarifa
+      description: Lista las reglas de tarifa paginadas.
+      operationId: listarReglas
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: tipo_vehiculo
+        in: query
+        required: false
+        schema:
+          title: Tipo Vehiculo
+          enum:
+          - auto
+          - moto
+          type: string
+          nullable: true
+      - name: solo_activas
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Solo Activas
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          description: Número de página, desde 0.
+          default: 0
+          title: Page
+        description: Número de página, desde 0.
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Elementos por página (máx. 100).
+          default: 20
+          title: Size
+        description: Elementos por página (máx. 100).
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaReglasV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    post:
+      tags:
+      - Tarifas
+      summary: Crear una regla de tarifa
+      description: Crea una nueva regla de tarifa.
+      operationId: crearRegla
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReglaTarifaNuevaV1'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReglaTarifaV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/tarifas/reglas/{regla_id}:
+    get:
+      tags:
+      - Tarifas
+      summary: Consultar una regla de tarifa
+      description: Consulta una regla de tarifa por ID.
+      operationId: obtenerRegla
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: regla_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Regla Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReglaTarifaV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    patch:
+      tags:
+      - Tarifas
+      summary: Modificar una regla de tarifa
+      description: Actualiza parcialmente una regla de tarifa.
+      operationId: actualizarRegla
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: regla_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Regla Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReglaTarifaCambiosV1'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReglaTarifaV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
   /pagos/medios:
     post:
       tags:
@@ -659,6 +952,83 @@ components:
       - idempotency_key
       title: CrearLiquidacionResponse
       description: Respuesta al crear (o recuperar idempotentemente) una liquidación.
+    DesgloseV1:
+      properties:
+        tarifa_base:
+          type: number
+          minimum: 0.0
+          title: Tarifa Base
+          example: 500.0
+        cargo_distancia:
+          type: number
+          minimum: 0.0
+          title: Cargo Distancia
+          example: 1230.0
+        cargo_tiempo:
+          type: number
+          minimum: 0.0
+          title: Cargo Tiempo
+          example: 900.0
+        multiplicador_demanda:
+          type: number
+          minimum: 1.0
+          title: Multiplicador Demanda
+          example: 1.0
+        total:
+          type: number
+          minimum: 0.0
+          title: Total
+          example: 2630.0
+      type: object
+      required:
+      - tarifa_base
+      - cargo_distancia
+      - cargo_tiempo
+      - multiplicador_demanda
+      - total
+      title: DesgloseV1
+      description: Desglose de cálculo de tarifa según el contrato oficial.
+    EstimacionNuevaV1:
+      properties:
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+          example: auto
+        distancia_km:
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          title: Distancia Km
+          example: 8.2
+        duracion_estimada_min:
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          title: Duracion Estimada Min
+          example: 18.0
+        fecha_hora:
+          title: Fecha Hora
+          description: Fecha y hora del viaje (reservas RF-9.1). Por ahora no altera el precio.
+          type: string
+          format: date-time
+          nullable: true
+        multiplicador_demanda:
+          type: number
+          minimum: 1.0
+          title: Multiplicador Demanda
+          default: 1.0
+          example: 1.0
+      additionalProperties: false
+      type: object
+      required:
+      - tipo_vehiculo
+      - distancia_km
+      - duracion_estimada_min
+      title: EstimacionNuevaV1
+      description: Solicitud de estimación de tarifa según el contrato oficial.
     EstimacionRequest:
       properties:
         tipo_vehiculo:
@@ -741,6 +1111,27 @@ components:
       - total
       title: EstimacionResponse
       description: Desglose y total de la tarifa estimada para un viaje.
+    EstimacionV1:
+      properties:
+        regla_id:
+          type: string
+          title: Regla Id
+          example: 550e8400-e29b-41d4-a716-446655440000
+        moneda:
+          type: string
+          enum:
+          - ARS
+          title: Moneda
+          default: ARS
+          example: ARS
+        desglose:
+          $ref: '#/components/schemas/DesgloseV1'
+      type: object
+      required:
+      - regla_id
+      - desglose
+      title: EstimacionV1
+      description: Respuesta de estimación de tarifa según el contrato oficial.
     HealthResponse:
       properties:
         status:
@@ -1062,6 +1453,34 @@ components:
       - detalle
       title: OperacionFinancieraResponse
       description: Registro auditable de una operación financiera sobre un pago (RF-7.7).
+    PaginaReglasV1:
+      properties:
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total_elementos:
+          type: integer
+          title: Total Elementos
+        total_paginas:
+          type: integer
+          title: Total Paginas
+        items:
+          items:
+            $ref: '#/components/schemas/ReglaTarifaV1'
+          type: array
+          title: Items
+      type: object
+      required:
+      - page
+      - size
+      - total_elementos
+      - total_paginas
+      - items
+      title: PaginaReglasV1
+      description: Página de reglas de tarifa.
     PagoAutorizarRequest:
       properties:
         viaje_id:
@@ -1302,6 +1721,131 @@ components:
       - comision_pct
       title: ParametroTarifaResponse
       description: Parámetros vigentes de tarificación por tipo de vehículo.
+    ReglaTarifaCambiosV1:
+      properties:
+        tarifa_base:
+          title: Tarifa Base
+          type: number
+          minimum: 0.0
+          nullable: true
+        precio_por_km:
+          title: Precio Por Km
+          type: number
+          minimum: 0.0
+          nullable: true
+        precio_por_minuto:
+          title: Precio Por Minuto
+          type: number
+          minimum: 0.0
+          nullable: true
+        tarifa_minima:
+          title: Tarifa Minima
+          type: number
+          minimum: 0.0
+          nullable: true
+        cargo_cancelacion:
+          title: Cargo Cancelacion
+          type: number
+          minimum: 0.0
+          nullable: true
+        activa:
+          title: Activa
+          type: boolean
+          nullable: true
+      additionalProperties: false
+      type: object
+      title: ReglaTarifaCambiosV1
+      description: Campos modificables en PATCH de una regla de tarifa (mínimo 1 campo).
+    ReglaTarifaNuevaV1:
+      properties:
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+          example: auto
+        tarifa_base:
+          type: number
+          minimum: 0.0
+          title: Tarifa Base
+          example: 500.0
+        precio_por_km:
+          type: number
+          minimum: 0.0
+          title: Precio Por Km
+          example: 150.0
+        precio_por_minuto:
+          type: number
+          minimum: 0.0
+          title: Precio Por Minuto
+          example: 50.0
+        tarifa_minima:
+          type: number
+          minimum: 0.0
+          title: Tarifa Minima
+          example: 800.0
+        cargo_cancelacion:
+          type: number
+          minimum: 0.0
+          title: Cargo Cancelacion
+          default: 0.0
+          example: 400.0
+        activa:
+          type: boolean
+          title: Activa
+          default: true
+      additionalProperties: false
+      type: object
+      required:
+      - tipo_vehiculo
+      - tarifa_base
+      - precio_por_km
+      - precio_por_minuto
+      - tarifa_minima
+      title: ReglaTarifaNuevaV1
+      description: Datos para crear una nueva regla de tarifa.
+    ReglaTarifaV1:
+      properties:
+        id:
+          type: string
+          title: Id
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+        tarifa_base:
+          type: number
+          title: Tarifa Base
+        precio_por_km:
+          type: number
+          title: Precio Por Km
+        precio_por_minuto:
+          type: number
+          title: Precio Por Minuto
+        tarifa_minima:
+          type: number
+          title: Tarifa Minima
+        cargo_cancelacion:
+          type: number
+          title: Cargo Cancelacion
+        activa:
+          type: boolean
+          title: Activa
+      type: object
+      required:
+      - id
+      - tipo_vehiculo
+      - tarifa_base
+      - precio_por_km
+      - precio_por_minuto
+      - tarifa_minima
+      - cargo_cancelacion
+      - activa
+      title: ReglaTarifaV1
+      description: Representación de una regla de tarifa.
     ReintegroRequest:
       properties:
         pago_id:
@@ -1355,6 +1899,69 @@ components:
       - idempotency_key
       title: ReintegroResponse
       description: Respuesta al registrar un reintegro total o parcial.
+    TarifaFinalNuevaV1:
+      properties:
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+          example: auto
+        distancia_real_km:
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          title: Distancia Real Km
+          example: 10.5
+        duracion_real_min:
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          title: Duracion Real Min
+          example: 22.0
+        multiplicador_demanda:
+          type: number
+          minimum: 1.0
+          title: Multiplicador Demanda
+          default: 1.0
+          example: 1.0
+      additionalProperties: false
+      type: object
+      required:
+      - tipo_vehiculo
+      - distancia_real_km
+      - duracion_real_min
+      title: TarifaFinalNuevaV1
+      description: Solicitud de cálculo y registro de tarifa final de un viaje.
+    TarifaFinalV1:
+      properties:
+        viaje_id:
+          type: string
+          title: Viaje Id
+        regla_id:
+          type: string
+          title: Regla Id
+        moneda:
+          type: string
+          enum:
+          - ARS
+          title: Moneda
+          default: ARS
+        desglose:
+          $ref: '#/components/schemas/DesgloseV1'
+        calculada_en:
+          type: string
+          format: date-time
+          title: Calculada En
+      type: object
+      required:
+      - viaje_id
+      - regla_id
+      - desglose
+      - calculada_en
+      title: TarifaFinalV1
+      description: Tarifa final registrada para un viaje.
     Problema:
       description: Esquema estándar de error según RFC 9457 (Problem Details) acordado por el consorcio.
       properties:
