@@ -56,9 +56,9 @@ docker compose up -d
 
 **En Windows (PowerShell):**
 ```powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 **En macOS / Linux (Bash / Zsh):**
@@ -89,6 +89,19 @@ La documentación interactiva estará disponible en:
 ```bash
 pytest
 ```
+
+### 6. Ejecutar el cliente web responsive (RNF-15)
+
+Con la API M7 activa en `http://localhost:8000`, abrí otra terminal:
+
+```powershell
+cd frontend
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
+
+Abrí [http://127.0.0.1:3000](http://127.0.0.1:3000). La URL de la API se configura con `VITE_API_URL` en `frontend/.env`. El cliente incluye pantallas para estimar tarifas, administrar medios de pago, consultar pagos y revisar saldo/liquidaciones. Para compilar, lint y pruebas: `npm run build`, `npm run lint` y `npm test`.
 
 ---
 

@@ -103,6 +103,13 @@ def test_correlacion_propagada_en_respuestas_exitosas_y_errores_rfc9457(client):
     assert r_inv.headers["X-Correlation-ID"] != "invalido con espacios!!!"
 
 
+def test_cors_expone_x_correlation_id_al_cliente_web(client):
+    response = client.get("/health", headers={"Origin": "http://localhost:3000"})
+
+    assert response.status_code == 200
+    assert "x-correlation-id" in response.headers["access-control-expose-headers"].lower()
+
+
 def test_middleware_emite_log_json_estructurado_con_viaje_y_reserva(client):
     buffer = io.StringIO()
     handler = logging.StreamHandler(buffer)
