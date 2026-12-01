@@ -277,6 +277,53 @@ export function getBalance(driverId: string, signal?: AbortSignal, idempotencyKe
   )
 }
 
+export type FareRule = {
+  id: string
+  tipo_vehiculo: 'auto' | 'moto'
+  tarifa_base: number
+  precio_por_km: number
+  precio_por_minuto: number
+  tarifa_minima: number
+  cargo_cancelacion: number
+  activa: boolean
+}
+
+export async function getActiveRules(signal?: AbortSignal) {
+  const query = new URLSearchParams({ solo_activas: 'true' })
+  const page = await requestJson<Page<FareRule>>(`/api/v1/tarifas/reglas?${query}`, {}, signal)
+  return page.items
+}
+
+export function createSettlement(
+  body: { beneficiario_id: string; periodo_desde: string; periodo_hasta: string },
+  idempotencyKey?: string,
+) {
+  return requestJson<Settlement>(
+    '/api/v1/liquidaciones',
+    { method: 'POST', body: JSON.stringify(body) },
+    undefined,
+    idempotencyKey,
+  )
+}
+
+export function confirmTransfer(id: string, reference: string, idempotencyKey?: string) {
+  return requestJson<Settlement>(
+    `/api/v1/liquidaciones/${encodeURIComponent(id)}/transferencia`,
+    { method: 'POST', body: JSON.stringify({ referencia_transferencia: reference }) },
+    undefined,
+    idempotencyKey,
+  )
+}
+
+export function voidSettlement(id: string, idempotencyKey?: string) {
+  return requestJson<Settlement>(
+    `/api/v1/liquidaciones/${encodeURIComponent(id)}/anulacion`,
+    { method: 'POST' },
+    undefined,
+    idempotencyKey,
+  )
+}
+
 export async function getSettlements(driverId: string, signal?: AbortSignal, idempotencyKey?: string) {
   const query = new URLSearchParams({ beneficiario_id: driverId })
   const page = await requestJson<Page<Settlement>>(
