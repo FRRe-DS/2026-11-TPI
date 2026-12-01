@@ -24,6 +24,15 @@ import uuid
 from opentelemetry import trace
 
 CORRELATION_ID_REGEX = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+MARCADOR_REDACCION = "***"
+
+# Patrones para redactar secretos o datos financieros en mensajes de texto libre (RNF-19)
+JWT_REGEX = re.compile(
+    r"(?<![A-Za-z0-9-])eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?"
+)
+TARJETA_REGEX = re.compile(
+    r"(?<![A-Za-z0-9-])\d(?:[ -]?\d){12,18}(?![A-Za-z0-9-])"
+)
 
 CLAVES_SENSIBLES = frozenset(
     {
@@ -36,11 +45,18 @@ CLAVES_SENSIBLES = frozenset(
         "refresh_token",
         "authorization",
         "api_key",
+        "x-webhook-secret",
+        "x_webhook_secret",
+        "webhook_secret",
+        "webhook_pasarela_secret",
         "card_number",
         "numero_tarjeta",
         "cvv",
         "cvc",
         "pan",
+        "cbu",
+        "cvu",
+        "dni",
     }
 )
 
@@ -218,14 +234,27 @@ def obtener_headers_correlacion() -> Dict[str, str]:
     return headers
 
 
+def redactar_texto_sensible(texto: str) -> str:
+    """Redacta posibles JWT (`eyJ...`) y números de tarjeta (13-19 dígitos) en texto libre."""
+    if not texto:
+        return texto
+    redactado = JWT_REGEX.sub(MARCADOR_REDACCION, texto)
+    redactado = TARJETA_REGEX.sub(MARCADOR_REDACCION, redactado)
+    return redactado
+
+
 def sanitizar_datos(valor: Any, clave: Optional[str] = None) -> Any:
-    """Oculta valores asociados a claves sensibles para evitar filtraciones en logs."""
-    if clave and clave.lower() in CLAVES_SENSIBLES:
-        return "***"
+    """Oculta valores asociados a claves sensibles y redacta patrones en texto libre."""
+    if clave and clave.strip().lower() in CLAVES_SENSIBLES:
+        return MARCADOR_REDACCION
     if isinstance(valor, dict):
         return {k: sanitizar_datos(v, clave=str(k)) for k, v in valor.items()}
     if isinstance(valor, list):
         return [sanitizar_datos(item) for item in valor]
+    if isinstance(valor, tuple):
+        return tuple(sanitizar_datos(item) for item in valor)
+    if isinstance(valor, str):
+        return redactar_texto_sensible(valor)
     return valor
 
 
@@ -258,7 +287,7 @@ class JsonLogFormatter(logging.Formatter):
             "level": record.levelname,
             "service": self.service_name,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": redactar_texto_sensible(record.getMessage()),
         }
 
         for campo in (
@@ -279,7 +308,9 @@ class JsonLogFormatter(logging.Formatter):
             payload[clave] = sanitizar_datos(valor, clave=clave)
 
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+            payload["exception"] = redactar_texto_sensible(
+                self.formatException(record.exc_info)
+            )
 
         return json.dumps(payload, ensure_ascii=False, default=str)
 
