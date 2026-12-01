@@ -156,9 +156,13 @@ El contrato de comunicación asíncrona de M7 se encuentra documentado en [docs/
 ## 🧪 Pruebas E2E y Carga del Contrato Oficial (`/api/v1/...`)
 
 *   **E2E contra MySQL real en Docker:** `tests/e2e/test_flujo_v1_e2e.py` (recorre estimación, tarifa final, pago + idempotencia + webhook `X-Webhook-Secret`, reembolso, cargo por cancelación, liquidación, transferencia y saldo).
-*   **Prueba de carga K6 para contrato oficial:**
+*   **Prueba de carga K6 para contrato oficial (RNF-16):** ver metodología, umbrales y resultados en [docs/pruebas-carga-k6.md](docs/pruebas-carga-k6.md).
     ```bash
-    docker compose --profile carga run --rm k6 run -o opentelemetry /scripts/carga-v1.js
+    # Escenario lectura (/api/v1/tarifas/estimaciones + /api/v1/tarifas/reglas)
+    docker compose --profile carga run --rm -e VUS=50 -e NIVEL=A-base-v1 k6 run /scripts/carga-v1.js
+
+    # Recorrido crítico lectura + escritura (estimación + reglas + tarifa final + pago idempotente)
+    docker compose --profile carga run --rm -e VUS=25 -e NIVEL=A-critico-v1 -e INCLUIR_ESCRITURA=true k6 run /scripts/carga-v1.js
     ```
 
 ## 🛡️ Resiliencia Activa (RNF-13)
