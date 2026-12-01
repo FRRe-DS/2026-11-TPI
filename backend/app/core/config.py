@@ -8,6 +8,14 @@ class Settings:
     PROJECT_NAME: str = "M7 - Tarifas, Pagos y Liquidaciones"
     VERSION: str = "1.1.0"
 
+    # CORS
+    CORS_ORIGINS_RAW: str = os.getenv("CORS_ORIGINS", "*").strip()
+    CORS_ORIGINS: list[str] = [
+        origen.strip()
+        for origen in CORS_ORIGINS_RAW.split(",")
+        if origen.strip()
+    ] or ["*"]
+
     # Configuración de base de datos MySQL
     DB_HOST: str = os.getenv("DB_HOST", "localhost")
     DB_PORT: int = int(os.getenv("DB_PORT", "3306"))
@@ -85,7 +93,10 @@ class Settings:
     RABBITMQ_M6_QUEUE: str = os.getenv("RABBITMQ_M6_QUEUE", "m7.trips")
     RABBITMQ_M6_ROUTING_KEYS: str = os.getenv(
         "RABBITMQ_M6_ROUTING_KEYS",
-        "trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado",
+        "trip.created,trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado",
+    )
+    CARGO_CANCELACION_GRACIA_SEGUNDOS: int = int(
+        os.getenv("CARGO_CANCELACION_GRACIA_SEGUNDOS", "300")
     )
     RABBITMQ_ENABLED: bool = os.getenv("RABBITMQ_ENABLED", "true").lower() in (
         "true",

@@ -90,7 +90,7 @@ jobs:
       - name: Logs del stack E2E (si fallan las pruebas)
         if: failure()
         run: |
-          docker compose --profile consorcio -f docker-compose.yaml -f docker-compose.e2e.yml logs api consumer keycloak m4_ubicacion m6_viajes m8_notificaciones m9_reservas
+          docker compose --profile consorcio -f docker-compose.yaml -f docker-compose.e2e.yml logs api consumidor_m6 keycloak m4_ubicacion m6_viajes m8_notificaciones m9_reservas
 
       - name: Apagar entorno E2E
         if: always()

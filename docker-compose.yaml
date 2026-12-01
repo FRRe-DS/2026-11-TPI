@@ -124,7 +124,8 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-transporte.eventos}
       RABBITMQ_M6_EXCHANGE: ${RABBITMQ_M6_EXCHANGE:-m6.events}
       RABBITMQ_M6_QUEUE: ${RABBITMQ_M6_QUEUE:-m7.trips}
-      RABBITMQ_M6_ROUTING_KEYS: ${RABBITMQ_M6_ROUTING_KEYS:-trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado}
+      RABBITMQ_M6_ROUTING_KEYS: ${RABBITMQ_M6_ROUTING_KEYS:-trip.created,trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado}
+      CARGO_CANCELACION_GRACIA_SEGUNDOS: ${CARGO_CANCELACION_GRACIA_SEGUNDOS:-300}
       RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-true}
       PASARELA_PAGO_URL: ${PASARELA_PAGO_URL:-}
       M4_UBICACION_URL: ${M4_UBICACION_URL:-}
@@ -161,13 +162,12 @@ services:
       observabilidad:
         condition: service_started
 
-  # Consumidor RabbitMQ de eventos M6/M9 (RNF-10 / RNF-07)
-  consumer:
+  # Consumidor asíncrono de eventos de viajes M6/M9 (crea cola m7.trips y la enlaza a m6.events - RNF-10 / RNF-07)
+  consumidor_m6:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    container_name: m7_consumer
-    profiles: ["async", "e2e"]
+    container_name: m7_consumidor_m6
     restart: unless-stopped
     command: ["python", "-m", "app.core.rabbitmq_consumer"]
     environment:
@@ -194,11 +194,13 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-transporte.eventos}
       RABBITMQ_M6_EXCHANGE: ${RABBITMQ_M6_EXCHANGE:-m6.events}
       RABBITMQ_M6_QUEUE: ${RABBITMQ_M6_QUEUE:-m7.trips}
-      RABBITMQ_M6_ROUTING_KEYS: ${RABBITMQ_M6_ROUTING_KEYS:-trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado}
+      RABBITMQ_M6_ROUTING_KEYS: ${RABBITMQ_M6_ROUTING_KEYS:-trip.created,trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado}
+      CARGO_CANCELACION_GRACIA_SEGUNDOS: ${CARGO_CANCELACION_GRACIA_SEGUNDOS:-300}
       RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-true}
+      PASARELA_PAGO_URL: ${PASARELA_PAGO_URL:-}
       M6_VIAJES_URL: ${M6_VIAJES_URL:-}
       M9_RESERVAS_URL: ${M9_RESERVAS_URL:-}
-      OTEL_SERVICE_NAME: m7-consumer
+      OTEL_SERVICE_NAME: m7-consumidor-m6
     depends_on:
       db:
         condition: service_healthy

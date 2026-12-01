@@ -39,8 +39,7 @@ services:
       keycloak:
         condition: service_healthy
 
-  consumer:
-    profiles: ["async", "e2e", "consorcio"]
+  consumidor_m6:
     environment:
       M7_CLIENT_ID: ${E2E_M7_CLIENT_ID:-m7-tarifas}
       M7_CLIENT_SECRET: ${E2E_M7_CLIENT_SECRET:-m7-dev-secret}
