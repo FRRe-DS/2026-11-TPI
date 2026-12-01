@@ -43,7 +43,9 @@ def crear_pago_v1(
     datos: PagoNuevoV1,
     response: Response,
     idempotency_key: str = Depends(exigir_idempotency_key),
-    usuario: Dict[str, Any] = Depends(requerir_alcance("pagos:write")),
+    usuario: Dict[str, Any] = Depends(
+        requerir_alcance("pagos:write", solo_operador_o_servicio=True)
+    ),
     db: Session = Depends(get_db),
 ) -> Any:
     """Registra el pago de un viaje validando el monto contra su tarifa final."""
@@ -140,7 +142,9 @@ def registrar_cargo_cancelacion_v1(
     datos: CargoCancelacionNuevoV1,
     response: Response,
     idempotency_key: str = Depends(exigir_idempotency_key),
-    usuario: Dict[str, Any] = Depends(requerir_alcance("pagos:write")),
+    usuario: Dict[str, Any] = Depends(
+        requerir_alcance("pagos:write", solo_operador_o_servicio=True)
+    ),
     db: Session = Depends(get_db),
 ) -> Any:
     """Registra el cargo fijo por cancelación con tarjeta o billetera virtual."""
@@ -165,7 +169,9 @@ def reembolsar_pago_v1(
     datos: ReembolsoNuevoV1,
     response: Response,
     idempotency_key: str = Depends(exigir_idempotency_key),
-    usuario: Dict[str, Any] = Depends(requerir_alcance("pagos:write")),
+    usuario: Dict[str, Any] = Depends(
+        requerir_alcance("pagos:write", solo_operador_o_servicio=True)
+    ),
     db: Session = Depends(get_db),
 ) -> Any:
     """Registra un reembolso total o parcial de un pago aprobado."""

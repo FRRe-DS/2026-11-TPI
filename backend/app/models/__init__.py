@@ -1,6 +1,6 @@
 from app.models.idempotencia import ClaveIdempotencia
 from app.models.liquidaciones import Liquidacion, LiquidacionContrato
-from app.models.medios_pago import MedioPago
+from app.models.medios_pago import MedioPago, MedioPagoContrato
 from app.models.pagos import (
     MovimientoPago,
     OperacionFinanciera,
@@ -15,6 +15,7 @@ __all__ = [
     "ReglaTarifa",
     "TarifaFinal",
     "MedioPago",
+    "MedioPagoContrato",
     "Liquidacion",
     "LiquidacionContrato",
     "Pago",

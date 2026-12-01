@@ -29,7 +29,9 @@ router = APIRouter(prefix="/api/v1/liquidaciones", tags=["Liquidaciones"])
     status_code=status.HTTP_201_CREATED,
     operation_id="generarLiquidacion",
     summary="Generar la liquidación de un beneficiario",
-    dependencies=[Depends(requerir_alcance("liquidaciones:write"))],
+    dependencies=[
+        Depends(requerir_alcance("liquidaciones:write", solo_operador_o_servicio=True))
+    ],
 )
 def generar_liquidacion_v1(
     datos: LiquidacionNuevaV1,
@@ -100,7 +102,9 @@ def obtener_liquidacion_v1(
     response_model=LiquidacionV1,
     operation_id="confirmarTransferencia",
     summary="Registrar la transferencia al beneficiario",
-    dependencies=[Depends(requerir_alcance("liquidaciones:write"))],
+    dependencies=[
+        Depends(requerir_alcance("liquidaciones:write", solo_operador_o_servicio=True))
+    ],
 )
 def confirmar_transferencia_v1(
     liquidacion_id: uuid.UUID,
@@ -116,7 +120,9 @@ def confirmar_transferencia_v1(
     response_model=LiquidacionV1,
     operation_id="anularLiquidacion",
     summary="Anular una liquidación pendiente",
-    dependencies=[Depends(requerir_alcance("liquidaciones:write"))],
+    dependencies=[
+        Depends(requerir_alcance("liquidaciones:write", solo_operador_o_servicio=True))
+    ],
 )
 def anular_liquidacion_v1(
     liquidacion_id: uuid.UUID,

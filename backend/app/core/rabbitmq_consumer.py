@@ -266,8 +266,9 @@ def procesar_evento_m6(mensaje: Dict[str, Any], db: Session) -> Dict[str, Any]:
                         raise
                 resultado["tarifa_final"] = tarifa_final
 
-                # Si el evento además provee cliente_id, beneficiario_id y metodo, se registra el pago automáticamente
-                if evento["cliente_id"] and evento["beneficiario_id"] and evento["metodo"]:
+                # Contrato v1.1.0: `metodo` es opcional; si M6 no manda paymentMethod,
+                # M7 usa el medio predeterminado del cliente o efectivo.
+                if evento["cliente_id"] and evento["beneficiario_id"]:
                     total = float(tarifa_final["desglose"]["total"])
                     datos_pago = PagoNuevoV1(
                         viaje_id=uuid.UUID(viaje_id),
@@ -291,7 +292,7 @@ def procesar_evento_m6(mensaje: Dict[str, Any], db: Session) -> Dict[str, Any]:
                 metodo_cargo = (
                     evento["metodo"]
                     if evento["metodo"] in ("tarjeta", "billetera_virtual")
-                    else "tarjeta"
+                    else None
                 )
                 datos_cargo = CargoCancelacionNuevoV1(
                     viaje_id=uuid.UUID(evento["viaje_id"]) if evento["viaje_id"] else None,

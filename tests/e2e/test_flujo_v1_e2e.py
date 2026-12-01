@@ -70,16 +70,33 @@ def test_flujo_completo_contrato_v1(api):
     r_get_tf = api.get(f"/api/v1/tarifas/viajes/{viaje_id}/tarifa-final", headers=headers_base)
     assert r_get_tf.status_code == 200, r_get_tf.text
 
-    # 4. Registrar pago con tarjeta + verificar idempotencia (201, 200, 422)
+    # 4. Registrar medio de pago del cliente (/api/v1/medios-pago, v1.1.0)
     cliente_id = str(uuid.uuid4())
     beneficiario_id = str(uuid.uuid4())
+    r_mp = api.post(
+        "/api/v1/medios-pago",
+        json={
+            "cliente_id": cliente_id,
+            "tipo": "tarjeta",
+            "token_pasarela": f"tok-e2e-{uuid.uuid4().hex[:12]}",
+            "ultimos_4": "4242",
+            "alias": "Visa E2E",
+        },
+        headers=headers_base,
+    )
+    assert r_mp.status_code == 201, r_mp.text
+    medio_id = r_mp.json()["id"]
+    assert r_mp.json()["predeterminado"] is True
+    assert "token_pasarela" not in r_mp.json()
+    assert r_mp.headers.get("Location") == f"/api/v1/medios-pago/{medio_id}"
+
+    # Registrar pago sin `metodo` explícito -> v1.1.0 resuelve el predeterminado (tarjeta)
     idem_pago = f"e2e-v1-pago-{uuid.uuid4()}"
     payload_pago = {
         "viaje_id": viaje_id,
         "cliente_id": cliente_id,
         "beneficiario_id": beneficiario_id,
         "monto": 3000.0,
-        "metodo": "tarjeta",
     }
     r_pago = api.post(
         "/api/v1/pagos",
@@ -89,6 +106,7 @@ def test_flujo_completo_contrato_v1(api):
     assert r_pago.status_code == 201, r_pago.text
     pago = r_pago.json()
     pago_id = pago["id"]
+    assert pago["metodo"] == "tarjeta"
     assert pago["estado"] == "pendiente"
     assert r_pago.headers.get("Location") == f"/api/v1/pagos/{pago_id}"
 
@@ -189,3 +207,7 @@ def test_flujo_completo_contrato_v1(api):
     assert r_cargo.status_code == 201, r_cargo.text
     assert r_cargo.json()["concepto"] == "cargo_cancelacion"
     assert r_cargo.json()["monto"] == 400.0
+
+    # 9. Baja lógica del medio de pago (204)
+    r_del_mp = api.delete(f"/api/v1/medios-pago/{medio_id}", headers=headers_base)
+    assert r_del_mp.status_code == 204, r_del_mp.text
