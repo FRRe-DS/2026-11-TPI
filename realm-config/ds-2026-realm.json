@@ -84,6 +84,38 @@
         "clientRole": false,
         "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
         "attributes": {}
+      },
+      {
+        "name": "cliente",
+        "description": "Usuario cliente del sistema de viajes",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
+        "attributes": {}
+      },
+      {
+        "name": "conductor",
+        "description": "Conductor beneficiario de liquidaciones",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
+        "attributes": {}
+      },
+      {
+        "name": "operador",
+        "description": "Operador administrativo de la plataforma",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
+        "attributes": {}
+      },
+      {
+        "name": "servicio",
+        "description": "Cuenta de servicio entre microservicios del consorcio",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "1b05d6cf-a0ab-4dfd-b654-840780073724",
+        "attributes": {}
       }
     ]
   },
@@ -1612,5 +1644,88 @@
   },
   "clientPolicies": {
     "policies": []
-  }
+  },
+  "clients": [
+    {
+      "id": "9bd2b9c0-83b2-44af-a8c0-287482b384a2",
+      "clientId": "m7-tarifas",
+      "description": "Client confidencial del Modulo 7 (Tarifas, Pagos y Liquidaciones)",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${M7_CLIENT_SECRET}",
+      "redirectUris": [],
+      "webOrigins": [],
+      "bearerOnly": false,
+      "consentRequired": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "tarifas:read",
+        "tarifas:write",
+        "pagos:read",
+        "pagos:write",
+        "liquidaciones:read",
+        "liquidaciones:write"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ]
+    },
+    {
+      "id": "591082cb-a1df-4245-9531-c51ba8438f98",
+      "clientId": "m7-pruebas",
+      "description": "Client publico para pruebas E2E en Keycloak local",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "tarifas:read",
+        "tarifas:write",
+        "pagos:read",
+        "pagos:write",
+        "liquidaciones:read",
+        "liquidaciones:write"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "b5123141-fa90-47c0-b68f-d9dc3967ad98",
+      "username": "service-account-m7-tarifas",
+      "enabled": true,
+      "serviceAccountClientId": "m7-tarifas",
+      "realmRoles": [
+        "default-roles-ds-2026-realm",
+        "servicio"
+      ]
+    }
+  ]
 }

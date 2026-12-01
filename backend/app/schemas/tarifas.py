@@ -87,8 +87,36 @@ class EstimacionNuevaV1(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     tipo_vehiculo: Literal["auto", "moto"] = Field(..., examples=["auto"])
-    distancia_km: float = Field(..., gt=0, examples=[8.2])
-    duracion_estimada_min: float = Field(..., gt=0, examples=[18.0])
+    distancia_km: Optional[float] = Field(default=None, gt=0, examples=[8.2])
+    duracion_estimada_min: Optional[float] = Field(default=None, gt=0, examples=[18.0])
+    origen_lat: Optional[float] = Field(
+        default=None,
+        ge=-90.0,
+        le=90.0,
+        description="Latitud de origen opcional para consultar ruta en M4.",
+        examples=[-27.4514],
+    )
+    origen_lng: Optional[float] = Field(
+        default=None,
+        ge=-180.0,
+        le=180.0,
+        description="Longitud de origen opcional para consultar ruta en M4.",
+        examples=[-58.9867],
+    )
+    destino_lat: Optional[float] = Field(
+        default=None,
+        ge=-90.0,
+        le=90.0,
+        description="Latitud de destino opcional para consultar ruta en M4.",
+        examples=[-27.4692],
+    )
+    destino_lng: Optional[float] = Field(
+        default=None,
+        ge=-180.0,
+        le=180.0,
+        description="Longitud de destino opcional para consultar ruta en M4.",
+        examples=[-58.9912],
+    )
     fecha_hora: Optional[datetime] = Field(
         default=None,
         description="Fecha y hora del viaje (reservas RF-9.1). Por ahora no altera el precio.",
@@ -99,6 +127,24 @@ class EstimacionNuevaV1(BaseModel):
     @classmethod
     def normalizar_vehiculo(cls, v: Any) -> str:
         return _normalizar_tipo_vehiculo(v) if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def validar_distancia_o_coordenadas(self) -> "EstimacionNuevaV1":
+        tiene_metricas = (
+            self.distancia_km is not None and self.duracion_estimada_min is not None
+        )
+        coords = (
+            self.origen_lat,
+            self.origen_lng,
+            self.destino_lat,
+            self.destino_lng,
+        )
+        tiene_coords = all(c is not None for c in coords)
+        if not tiene_metricas and not tiene_coords:
+            raise ValueError(
+                "Debe enviar 'distancia_km' y 'duracion_estimada_min', o bien las cuatro coordenadas de origen y destino."
+            )
+        return self
 
 
 class EstimacionV1(BaseModel):

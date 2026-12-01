@@ -211,6 +211,7 @@ class ClienteHttpResiliente:
         json_body: Optional[Dict[str, Any]] = None,
         headers: Optional[Dict[str, str]] = None,
         idempotency_key: Optional[str] = None,
+        params: Optional[Dict[str, Any]] = None,
     ) -> httpx.Response:
         """
         Ejecuta una solicitud HTTP aplicando Circuit Breaker, timeout y reintentos.
@@ -237,7 +238,7 @@ class ClienteHttpResiliente:
             for intento in range(1, self.max_reintentos + 1):
                 try:
                     respuesta = client.request(
-                        metodo, url, json=json_body, headers=req_headers
+                        metodo, url, json=json_body, headers=req_headers, params=params
                     )
                 except httpx.TimeoutException:
                     ultimo_motivo = (

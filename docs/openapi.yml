@@ -2255,17 +2255,51 @@ components:
           title: Tipo Vehiculo
           example: auto
         distancia_km:
-          type: number
-          minimum: 0.0
-          exclusiveMinimum: true
           title: Distancia Km
           example: 8.2
-        duracion_estimada_min:
           type: number
           minimum: 0.0
           exclusiveMinimum: true
+          nullable: true
+        duracion_estimada_min:
           title: Duracion Estimada Min
           example: 18.0
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          nullable: true
+        origen_lat:
+          title: Origen Lat
+          description: Latitud de origen opcional para consultar ruta en M4.
+          example: -27.4514
+          type: number
+          maximum: 90.0
+          minimum: -90.0
+          nullable: true
+        origen_lng:
+          title: Origen Lng
+          description: Longitud de origen opcional para consultar ruta en M4.
+          example: -58.9867
+          type: number
+          maximum: 180.0
+          minimum: -180.0
+          nullable: true
+        destino_lat:
+          title: Destino Lat
+          description: Latitud de destino opcional para consultar ruta en M4.
+          example: -27.4692
+          type: number
+          maximum: 90.0
+          minimum: -90.0
+          nullable: true
+        destino_lng:
+          title: Destino Lng
+          description: Longitud de destino opcional para consultar ruta en M4.
+          example: -58.9912
+          type: number
+          maximum: 180.0
+          minimum: -180.0
+          nullable: true
         fecha_hora:
           title: Fecha Hora
           description: Fecha y hora del viaje (reservas RF-9.1). Por ahora no altera el precio.
@@ -2282,8 +2316,6 @@ components:
       type: object
       required:
       - tipo_vehiculo
-      - distancia_km
-      - duracion_estimada_min
       title: EstimacionNuevaV1
       description: Solicitud de estimación de tarifa según el contrato oficial.
     EstimacionRequest:

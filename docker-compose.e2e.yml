@@ -1,0 +1,130 @@
+# Override para Pruebas End-to-End Distribuidas (RNF-07)
+# Uso con el stack completo de M7:
+#   docker compose --profile async -f docker-compose.yaml -f docker-compose.e2e.yml up -d --wait
+# Uso incluyendo los contenedores del consorcio (M4, M6, M8, M9):
+#   docker compose --profile async --profile consorcio -f docker-compose.yaml -f docker-compose.e2e.yml up -d --wait
+
+services:
+  keycloak:
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080 && echo -e 'GET /realms/ds-2026-realm/.well-known/openid-connect/certs HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'keys' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    environment:
+      AUTH_DISABLED: ${AUTH_DISABLED:-false}
+      WEBHOOK_PASARELA_SECRET: ${WEBHOOK_PASARELA_SECRET:-e2e-webhook-secret}
+      M7_CLIENT_ID: ${M7_CLIENT_ID:-m7-tarifas}
+      M7_CLIENT_SECRET: ${M7_CLIENT_SECRET:-m7-dev-secret}
+      M4_UBICACION_URL: ${M4_UBICACION_URL:-http://m4_ubicacion:8004}
+      M6_VIAJES_URL: ${M6_VIAJES_URL:-http://m6_viajes:8006}
+      M8_NOTIFICACIONES_URL: ${M8_NOTIFICACIONES_URL:-http://m8_notificaciones:8008}
+      M9_RESERVAS_URL: ${M9_RESERVAS_URL:-http://m9_reservas:8009}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  consumer:
+    profiles: ["async", "e2e", "consorcio"]
+    environment:
+      M7_CLIENT_ID: ${M7_CLIENT_ID:-m7-tarifas}
+      M7_CLIENT_SECRET: ${M7_CLIENT_SECRET:-m7-dev-secret}
+      M6_VIAJES_URL: ${M6_VIAJES_URL:-http://m6_viajes:8006}
+      M9_RESERVAS_URL: ${M9_RESERVAS_URL:-http://m9_reservas:8009}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ----------------------------------------------------------------------------
+  # Contenedores del Consorcio (M4, M6, M8, M9) - RNF-07
+  # Se activan con `--profile consorcio` definiendo las imágenes en variables de entorno.
+  # ----------------------------------------------------------------------------
+  m4_ubicacion:
+    image: ${M4_IMAGE:?Definir M4_IMAGE con la imagen Docker de M4 Ubicacion}
+    container_name: m4_ubicacion
+    profiles: ["consorcio"]
+    ports:
+      - "${M4_PORT:-8004}:8004"
+    environment:
+      PORT: 8004
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  m6_viajes:
+    image: ${M6_IMAGE:?Definir M6_IMAGE con la imagen Docker de M6 Viajes}
+    container_name: m6_viajes
+    profiles: ["consorcio"]
+    ports:
+      - "${M6_PORT:-8006}:8006"
+    environment:
+      PORT: 8006
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_EXCHANGE: ${RABBITMQ_M6_EXCHANGE:-m6.events}
+      M4_UBICACION_URL: http://m4_ubicacion:8004
+      M7_TARIFAS_URL: http://api:8000
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  m8_notificaciones:
+    image: ${M8_IMAGE:?Definir M8_IMAGE con la imagen Docker de M8 Notificaciones y Comprobantes}
+    container_name: m8_notificaciones
+    profiles: ["consorcio"]
+    ports:
+      - "${M8_PORT:-8008}:8008"
+    environment:
+      PORT: 8008
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-transporte.eventos}
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  m9_reservas:
+    image: ${M9_IMAGE:?Definir M9_IMAGE con la imagen Docker de M9 Reservas}
+    container_name: m9_reservas
+    profiles: ["consorcio"]
+    ports:
+      - "${M9_PORT:-8009}:8009"
+    environment:
+      PORT: 8009
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      M4_UBICACION_URL: http://m4_ubicacion:8004
+      M6_VIAJES_URL: http://m6_viajes:8006
+      M7_TARIFAS_URL: http://api:8000
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+

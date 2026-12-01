@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.clients.consorcio import ubicacion_m4_client, viajes_m6_client
 from app.core.config import settings
 from app.core.contrato_utils import PaginacionParams, construir_pagina
 from app.core.errors import ProblemaDominioError
@@ -99,11 +100,31 @@ def estimar_tarifa_v1(datos: EstimacionNuevaV1, db: Session) -> Dict[str, Any]:
     inicio = time.perf_counter()
     atributos = {"tipo_vehiculo": datos.tipo_vehiculo, "resultado": "ok"}
     try:
+        distancia_km = datos.distancia_km
+        duracion_min = datos.duracion_estimada_min
+        if distancia_km is None or duracion_min is None:
+            if not ubicacion_m4_client.habilitada:
+                raise ProblemaDominioError(
+                    status=422,
+                    title="Integración con M4 Ubicación no configurada",
+                    detail="Debe enviar distancia_km y duracion_estimada_min o configurar M4_UBICACION_URL.",
+                    tipo="/errores/m4-no-configurado",
+                )
+            ruta = ubicacion_m4_client.estimar_ruta(
+                origen_lat=float(datos.origen_lat),
+                origen_lng=float(datos.origen_lng),
+                destino_lat=float(datos.destino_lat),
+                destino_lng=float(datos.destino_lng),
+                tipo_vehiculo=datos.tipo_vehiculo,
+            )
+            distancia_km = ruta["distancia_km"]
+            duracion_min = ruta["duracion_min"]
+
         regla = obtener_regla_activa_dict(datos.tipo_vehiculo, db)
         desglose = _calcular_desglose(
             regla=regla,
-            distancia_km=datos.distancia_km,
-            duracion_min=datos.duracion_estimada_min,
+            distancia_km=distancia_km,
+            duracion_min=duracion_min,
             multiplicador_demanda=datos.multiplicador_demanda,
         )
         return {
@@ -138,6 +159,9 @@ def calcular_tarifa_final_v1(
             detail=f"El viaje '{viaje_id}' ya tiene una tarifa final calculada.",
             tipo="/errores/tarifa-final-existente",
         )
+
+    if viajes_m6_client.habilitada:
+        viajes_m6_client.obtener_viaje(viaje_id)
 
     regla = obtener_regla_activa_dict(datos.tipo_vehiculo, db)
     desglose = _calcular_desglose(
