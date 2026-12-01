@@ -6,6 +6,28 @@ afterEach(() => {
 })
 
 describe('API request handling', () => {
+  it('uses the local IPv4 API address by default', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      regla_id: 'rule-1',
+      moneda: 'ARS',
+      desglose: {
+        tarifa_base: 500,
+        cargo_distancia: 300,
+        cargo_tiempo: 100,
+        multiplicador_demanda: 1,
+        total: 900,
+      },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await estimateFare({ tipo_vehiculo: 'auto', distancia_km: 3, duracion_estimada_min: 5 })
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:8000/api/v1/tarifas/estimaciones',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
   it('reuses the same Idempotency-Key when a failed safe request is retried', async () => {
     const keys: string[] = []
     let requestCount = 0

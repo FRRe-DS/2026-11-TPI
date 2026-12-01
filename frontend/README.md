@@ -4,7 +4,7 @@ Interfaz responsive en React + TypeScript para las APIs de tarifas, medios de pa
 
 ## Desarrollo local
 
-1. Levantá la API M7 en `http://localhost:8000`.
+1. Levantá la API M7 en `http://127.0.0.1:8000`.
 2. Desde esta carpeta, instalá las dependencias y configurá la URL de la API:
 
    ```powershell
@@ -20,7 +20,7 @@ Interfaz responsive en React + TypeScript para las APIs de tarifas, medios de pa
 
    Abrí [http://127.0.0.1:3000](http://127.0.0.1:3000). El puerto es estricto para coincidir con `m7-pantalla`; si está ocupado, Vite informa el error en vez de cambiarlo silenciosamente.
 
-`VITE_API_URL` se define en `.env` y apunta a la API. Cambiá su valor si la API no está en `http://localhost:8000`.
+`VITE_API_URL` se define en `.env` y apunta a la API. Cambiá su valor si la API no está en `http://127.0.0.1:8000`.
 
 ## Pantallas
 
