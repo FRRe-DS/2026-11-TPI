@@ -373,7 +373,7 @@ function PaymentMethodsScreen({ clientId, setClientId }: { clientId: string; set
               value={clientId}
               onChange={(event) => setClientId(event.target.value)}
               placeholder="UUID del cliente"
-              pattern="[0-9a-fA-F-]{36}"
+              pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
               title="Ingresá un UUID de 36 caracteres."
               required
               autoComplete="off"
@@ -546,7 +546,7 @@ function PaymentsScreen({ clientId, setClientId }: { clientId: string; setClient
               value={clientId}
               onChange={(event) => setClientId(event.target.value)}
               placeholder="UUID del cliente"
-              pattern="[0-9a-fA-F-]{36}"
+              pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
               title="Ingresá un UUID de 36 caracteres."
               required
               autoComplete="off"
@@ -629,7 +629,7 @@ function DriverScreen({ driverId, setDriverId }: { driverId: string; setDriverId
               value={driverId}
               onChange={(event) => setDriverId(event.target.value)}
               placeholder="UUID del beneficiario"
-              pattern="[0-9a-fA-F-]{36}"
+              pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
               title="Ingresá un UUID de 36 caracteres."
               required
               autoComplete="off"
