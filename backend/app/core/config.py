@@ -8,6 +8,14 @@ class Settings:
     PROJECT_NAME: str = "M7 - Tarifas, Pagos y Liquidaciones"
     VERSION: str = "1.1.0"
 
+    # CORS
+    CORS_ORIGINS_RAW: str = os.getenv("CORS_ORIGINS", "*").strip()
+    CORS_ORIGINS: list[str] = [
+        origen.strip()
+        for origen in CORS_ORIGINS_RAW.split(",")
+        if origen.strip()
+    ] or ["*"]
+
     # Configuración de base de datos MySQL
     DB_HOST: str = os.getenv("DB_HOST", "localhost")
     DB_PORT: int = int(os.getenv("DB_PORT", "3306"))
