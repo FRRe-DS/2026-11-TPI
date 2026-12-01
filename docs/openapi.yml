@@ -999,12 +999,14 @@ components:
           example: auto
         distancia_km:
           type: number
-          exclusiveMinimum: 0.0
+          minimum: 0.0
+          exclusiveMinimum: true
           title: Distancia Km
           example: 8.2
         duracion_estimada_min:
           type: number
-          exclusiveMinimum: 0.0
+          minimum: 0.0
+          exclusiveMinimum: true
           title: Duracion Estimada Min
           example: 18.0
         fecha_hora:
@@ -1908,12 +1910,14 @@ components:
           example: auto
         distancia_real_km:
           type: number
-          exclusiveMinimum: 0.0
+          minimum: 0.0
+          exclusiveMinimum: true
           title: Distancia Real Km
           example: 10.5
         duracion_real_min:
           type: number
-          exclusiveMinimum: 0.0
+          minimum: 0.0
+          exclusiveMinimum: true
           title: Duracion Real Min
           example: 22.0
         multiplicador_demanda:
