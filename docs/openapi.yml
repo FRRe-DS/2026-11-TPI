@@ -1282,6 +1282,267 @@ paths:
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/liquidaciones:
+    post:
+      tags:
+      - Liquidaciones
+      summary: Generar la liquidación de un beneficiario
+      description: Genera una liquidación agrupando pagos aprobados del beneficiario en el período.
+      operationId: generarLiquidacion
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LiquidacionNuevaV1'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidacionV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    get:
+      tags:
+      - Liquidaciones
+      summary: Listar liquidaciones
+      description: Lista las liquidaciones paginadas con filtro por beneficiario o estado.
+      operationId: listarLiquidaciones
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: beneficiario_id
+        in: query
+        required: false
+        schema:
+          title: Beneficiario Id
+          type: string
+          format: uuid
+          nullable: true
+      - name: estado
+        in: query
+        required: false
+        schema:
+          title: Estado
+          enum:
+          - pendiente
+          - transferida
+          - anulada
+          type: string
+          nullable: true
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          description: Número de página, desde 0.
+          default: 0
+          title: Page
+        description: Número de página, desde 0.
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Elementos por página (máx. 100).
+          default: 20
+          title: Size
+        description: Elementos por página (máx. 100).
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaLiquidacionesV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/liquidaciones/saldos/{beneficiario_id}:
+    get:
+      tags:
+      - Liquidaciones
+      summary: Consultar el saldo de un beneficiario
+      description: Consulta el saldo pendiente de liquidar, liquidado pendiente y transferido.
+      operationId: obtenerSaldo
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: beneficiario_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Beneficiario Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaldoV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/liquidaciones/{liquidacion_id}:
+    get:
+      tags:
+      - Liquidaciones
+      summary: Consultar una liquidación
+      description: Consulta una liquidación por ID.
+      operationId: obtenerLiquidacion
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: liquidacion_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Liquidacion Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidacionV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/liquidaciones/{liquidacion_id}/transferencia:
+    post:
+      tags:
+      - Liquidaciones
+      summary: Registrar la transferencia al beneficiario
+      description: Registra la transferencia al beneficiario cambiando el estado a transferida.
+      operationId: confirmarTransferencia
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: liquidacion_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Liquidacion Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferenciaNuevaV1'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidacionV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/liquidaciones/{liquidacion_id}/anulacion:
+    post:
+      tags:
+      - Liquidaciones
+      summary: Anular una liquidación pendiente
+      description: Anula una liquidación pendiente y libera sus pagos asociados.
+      operationId: anularLiquidacion
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: liquidacion_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Liquidacion Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidacionV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
   /health:
     get:
       tags:
@@ -1642,6 +1903,28 @@ components:
       - service
       title: HealthResponse
       description: Estado de salud del microservicio M7.
+    LiquidacionNuevaV1:
+      properties:
+        beneficiario_id:
+          type: string
+          format: uuid
+          title: Beneficiario Id
+        periodo_desde:
+          type: string
+          format: date
+          title: Periodo Desde
+        periodo_hasta:
+          type: string
+          format: date
+          title: Periodo Hasta
+      additionalProperties: false
+      type: object
+      required:
+      - beneficiario_id
+      - periodo_desde
+      - periodo_hasta
+      title: LiquidacionNuevaV1
+      description: Solicitud para generar la liquidación de un beneficiario por período.
     LiquidacionRequest:
       properties:
         conductor_id:
@@ -1765,6 +2048,80 @@ components:
       - idempotency_key
       title: LiquidacionResponse
       description: Liquidación de haberes registrada para un conductor.
+    LiquidacionV1:
+      properties:
+        id:
+          type: string
+          title: Id
+        beneficiario_id:
+          type: string
+          title: Beneficiario Id
+        periodo_desde:
+          type: string
+          format: date
+          title: Periodo Desde
+        periodo_hasta:
+          type: string
+          format: date
+          title: Periodo Hasta
+        pago_ids:
+          items:
+            type: string
+          type: array
+          title: Pago Ids
+        monto_bruto:
+          type: number
+          title: Monto Bruto
+        comision_plataforma:
+          type: number
+          title: Comision Plataforma
+        cobrado_en_efectivo:
+          type: number
+          title: Cobrado En Efectivo
+        monto_neto:
+          type: number
+          title: Monto Neto
+        moneda:
+          type: string
+          enum:
+          - ARS
+          title: Moneda
+          default: ARS
+        estado:
+          type: string
+          enum:
+          - pendiente
+          - transferida
+          - anulada
+          title: Estado
+        referencia_transferencia:
+          title: Referencia Transferencia
+          type: string
+          nullable: true
+        creada_en:
+          type: string
+          format: date-time
+          title: Creada En
+        actualizada_en:
+          type: string
+          format: date-time
+          title: Actualizada En
+      type: object
+      required:
+      - id
+      - beneficiario_id
+      - periodo_desde
+      - periodo_hasta
+      - pago_ids
+      - monto_bruto
+      - comision_plataforma
+      - cobrado_en_efectivo
+      - monto_neto
+      - estado
+      - creada_en
+      - actualizada_en
+      title: LiquidacionV1
+      description: Representación oficial de una liquidación.
     MedioPagoCreateResponse:
       properties:
         id:
@@ -1983,6 +2340,34 @@ components:
       - detalle
       title: OperacionFinancieraResponse
       description: Registro auditable de una operación financiera sobre un pago (RF-7.7).
+    PaginaLiquidacionesV1:
+      properties:
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total_elementos:
+          type: integer
+          title: Total Elementos
+        total_paginas:
+          type: integer
+          title: Total Paginas
+        items:
+          items:
+            $ref: '#/components/schemas/LiquidacionV1'
+          type: array
+          title: Items
+      type: object
+      required:
+      - page
+      - size
+      - total_elementos
+      - total_paginas
+      - items
+      title: PaginaLiquidacionesV1
+      description: Página de liquidaciones.
     PaginaMovimientosV1:
       properties:
         page:
@@ -2680,6 +3065,34 @@ components:
       - idempotency_key
       title: ReintegroResponse
       description: Respuesta al registrar un reintegro total o parcial.
+    SaldoV1:
+      properties:
+        beneficiario_id:
+          type: string
+          title: Beneficiario Id
+        saldo_pendiente_liquidar:
+          type: number
+          title: Saldo Pendiente Liquidar
+        liquidado_pendiente_transferir:
+          type: number
+          title: Liquidado Pendiente Transferir
+        total_transferido:
+          type: number
+          title: Total Transferido
+        moneda:
+          type: string
+          enum:
+          - ARS
+          title: Moneda
+          default: ARS
+      type: object
+      required:
+      - beneficiario_id
+      - saldo_pendiente_liquidar
+      - liquidado_pendiente_transferir
+      - total_transferido
+      title: SaldoV1
+      description: Saldo acumulado y pendiente de un beneficiario.
     TarifaFinalNuevaV1:
       properties:
         tipo_vehiculo:
@@ -2743,6 +3156,19 @@ components:
       - calculada_en
       title: TarifaFinalV1
       description: Tarifa final registrada para un viaje.
+    TransferenciaNuevaV1:
+      properties:
+        referencia_transferencia:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Referencia Transferencia
+      additionalProperties: false
+      type: object
+      required:
+      - referencia_transferencia
+      title: TransferenciaNuevaV1
+      description: Datos para confirmar la transferencia de una liquidación.
     Problema:
       description: Esquema estándar de error según RFC 9457 (Problem Details) acordado por el consorcio.
       properties:
