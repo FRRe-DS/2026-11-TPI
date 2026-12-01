@@ -343,7 +343,9 @@ def obtener_routing_keys_configuradas() -> List[str]:
 
 
 def iniciar_consumidor_m6() -> None:
-    """Inicia el worker bloqueante que escucha eventos de M6 en RabbitMQ."""
+    """Inicia el worker bloqueante que escucha eventos de M6 en RabbitMQ con reconexión."""
+    import time
+
     configurar_logging_json(logging.INFO)
     credentials = pika.PlainCredentials(
         settings.RABBITMQ_USER, settings.RABBITMQ_PASSWORD
@@ -355,52 +357,71 @@ def iniciar_consumidor_m6() -> None:
         credentials=credentials,
         heartbeat=60,
     )
-    connection = pika.BlockingConnection(params)
-    channel = connection.channel()
 
-    channel.exchange_declare(
-        exchange=settings.RABBITMQ_M6_EXCHANGE,
-        exchange_type="topic",
-        durable=True,
-    )
-    channel.queue_declare(queue=settings.RABBITMQ_M6_QUEUE, durable=True)
-    for rk in obtener_routing_keys_configuradas():
-        channel.queue_bind(
-            exchange=settings.RABBITMQ_M6_EXCHANGE,
-            queue=settings.RABBITMQ_M6_QUEUE,
-            routing_key=rk,
-        )
-
-    channel.basic_qos(prefetch_count=1)
-
-    def _on_message(ch, method, _properties, body: bytes) -> None:
+    while True:
+        connection = None
         try:
-            mensaje = json.loads(body.decode("utf-8"))
-            if not isinstance(mensaje, dict):
-                raise ValueError("El cuerpo del evento debe ser un objeto JSON")
+            connection = pika.BlockingConnection(params)
+            channel = connection.channel()
+
+            channel.exchange_declare(
+                exchange=settings.RABBITMQ_M6_EXCHANGE,
+                exchange_type="topic",
+                durable=True,
+            )
+            channel.queue_declare(queue=settings.RABBITMQ_M6_QUEUE, durable=True)
+            for rk in obtener_routing_keys_configuradas():
+                channel.queue_bind(
+                    exchange=settings.RABBITMQ_M6_EXCHANGE,
+                    queue=settings.RABBITMQ_M6_QUEUE,
+                    routing_key=rk,
+                )
+
+            channel.basic_qos(prefetch_count=1)
+
+            def _on_message(ch, method, _properties, body: bytes) -> None:
+                try:
+                    mensaje = json.loads(body.decode("utf-8"))
+                    if not isinstance(mensaje, dict):
+                        raise ValueError("El cuerpo del evento debe ser un objeto JSON")
+                except Exception as exc:
+                    logger.error("Mensaje RabbitMQ malformado descartado: %s", exc)
+                    ch.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
+                    return
+
+                with SessionLocal() as db:
+                    try:
+                        procesar_evento_m6(mensaje, db)
+                        ch.basic_ack(delivery_tag=method.delivery_tag)
+                    except Exception as exc:
+                        logger.exception("Error procesando evento RabbitMQ: %s", exc)
+                        ch.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
+
+            logger.info(
+                "Consumidor M7 escuchando cola '%s' en exchange '%s' (keys=%s)",
+                settings.RABBITMQ_M6_QUEUE,
+                settings.RABBITMQ_M6_EXCHANGE,
+                obtener_routing_keys_configuradas(),
+            )
+            channel.basic_consume(
+                queue=settings.RABBITMQ_M6_QUEUE, on_message_callback=_on_message
+            )
+            channel.start_consuming()
+        except KeyboardInterrupt:
+            logger.info("Consumidor M7 detenido por señal de interrupción.")
+            break
         except Exception as exc:
-            logger.error("Mensaje RabbitMQ malformado descartado: %s", exc)
-            ch.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
-            return
-
-        with SessionLocal() as db:
-            try:
-                procesar_evento_m6(mensaje, db)
-                ch.basic_ack(delivery_tag=method.delivery_tag)
-            except Exception as exc:
-                logger.exception("Error procesando evento RabbitMQ: %s", exc)
-                ch.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
-
-    logger.info(
-        "Consumidor M7 escuchando cola '%s' en exchange '%s' (keys=%s)",
-        settings.RABBITMQ_M6_QUEUE,
-        settings.RABBITMQ_M6_EXCHANGE,
-        obtener_routing_keys_configuradas(),
-    )
-    channel.basic_consume(
-        queue=settings.RABBITMQ_M6_QUEUE, on_message_callback=_on_message
-    )
-    channel.start_consuming()
+            logger.warning(
+                "Conexión del consumidor RabbitMQ interrumpida (%s). Reintentando en 2s...",
+                exc,
+            )
+            time.sleep(2.0)
+        finally:
+            if connection and connection.is_open:
+                try:
+                    connection.close()
+                except Exception as close_exc:
+                    logger.debug("Error cerrando conexión RabbitMQ: %s", close_exc)
 
 
 if __name__ == "__main__":

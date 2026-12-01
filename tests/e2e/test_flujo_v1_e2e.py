@@ -22,15 +22,39 @@ import pytest
 
 BASE_URL = os.getenv("E2E_BASE_URL")
 WEBHOOK_SECRET = os.getenv("WEBHOOK_PASARELA_SECRET", "")
+KEYCLOAK_URL = os.getenv("E2E_KEYCLOAK_URL", "").rstrip("/")
+M6_URL = os.getenv("E2E_M6_URL", "").rstrip("/")
+M9_URL = os.getenv("E2E_M9_URL", "").rstrip("/")
+CLIENT_ID = os.getenv("M7_CLIENT_ID", "m7-tarifas")
+CLIENT_SECRET = os.getenv("M7_CLIENT_SECRET", "m7-dev-secret")
 
 pytestmark = pytest.mark.skipif(
     not BASE_URL, reason="E2E_BASE_URL no definida: se omite la prueba E2E v1"
 )
 
 
+def _obtener_headers_auth() -> dict:
+    if not KEYCLOAK_URL:
+        return {}
+    token_url = f"{KEYCLOAK_URL}/realms/ds-2026-realm/protocol/openid-connect/token"
+    with httpx.Client(timeout=10.0) as kc:
+        resp = kc.post(
+            token_url,
+            data={
+                "grant_type": "client_credentials",
+                "client_id": CLIENT_ID,
+                "client_secret": CLIENT_SECRET,
+            },
+        )
+        resp.raise_for_status()
+        return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
 @pytest.fixture(scope="module")
 def api():
-    with httpx.Client(base_url=BASE_URL, timeout=10.0) as cliente:
+    with httpx.Client(
+        base_url=BASE_URL, headers=_obtener_headers_auth(), timeout=10.0
+    ) as cliente:
         yield cliente
 
 
@@ -57,6 +81,24 @@ def test_flujo_completo_contrato_v1(api):
 
     # 3. Tarifa final única del viaje
     viaje_id = str(uuid.uuid4())
+    cliente_id = str(uuid.uuid4())
+    beneficiario_id = str(uuid.uuid4())
+    if M6_URL:
+        with httpx.Client(
+            base_url=M6_URL, headers=_obtener_headers_auth(), timeout=10.0
+        ) as m6:
+            r_m6 = m6.post(
+                "/api/v1/viajes",
+                json={
+                    "viaje_id": viaje_id,
+                    "cliente_id": cliente_id,
+                    "beneficiario_id": beneficiario_id,
+                    "tipo_vehiculo": "auto",
+                },
+                headers=headers_base,
+            )
+            assert r_m6.status_code == 201, r_m6.text
+
     r = api.post(
         f"/api/v1/tarifas/viajes/{viaje_id}/tarifa-final",
         json={"tipo_vehiculo": "auto", "distancia_real_km": 10.0, "duracion_real_min": 20.0},
@@ -71,8 +113,6 @@ def test_flujo_completo_contrato_v1(api):
     assert r_get_tf.status_code == 200, r_get_tf.text
 
     # 4. Registrar medio de pago del cliente (/api/v1/medios-pago, v1.1.0)
-    cliente_id = str(uuid.uuid4())
-    beneficiario_id = str(uuid.uuid4())
     r_mp = api.post(
         "/api/v1/medios-pago",
         json={
@@ -134,7 +174,8 @@ def test_flujo_completo_contrato_v1(api):
         "pago_id": pago_id,
         "estado": "aprobado",
     }
-    assert api.post("/api/v1/pagos/webhooks/pasarela", json=payload_wh).status_code == 401
+    r_wh_sin_sec = api.post("/api/v1/pagos/webhooks/pasarela", json=payload_wh)
+    assert r_wh_sin_sec.status_code == 401
 
     if WEBHOOK_SECRET:
         r_wh = api.post(
@@ -193,6 +234,21 @@ def test_flujo_completo_contrato_v1(api):
 
     # 8. Cargo por cancelación de reserva
     reserva_id = str(uuid.uuid4())
+    if M9_URL:
+        with httpx.Client(
+            base_url=M9_URL, headers=_obtener_headers_auth(), timeout=10.0
+        ) as m9:
+            r_m9 = m9.post(
+                "/api/v1/reservas",
+                json={
+                    "reserva_id": reserva_id,
+                    "cliente_id": cliente_id,
+                    "tipo_vehiculo": "auto",
+                },
+                headers=headers_base,
+            )
+            assert r_m9.status_code == 201, r_m9.text
+
     r_cargo = api.post(
         "/api/v1/cargos-cancelacion",
         json={

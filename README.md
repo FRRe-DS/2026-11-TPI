@@ -91,8 +91,24 @@ La documentación interactiva estará disponible en:
 
 ### 5. Ejecutar Pruebas Automatizadas
 
+**Pruebas unitarias y de integración rápida (en memoria):**
 ```bash
-pytest
+pytest --ignore=tests/e2e
+```
+
+**Pruebas End-to-End Distribuidas del Consorcio (RNF-07):**
+Levanta MySQL 8.0, Redis, RabbitMQ, Keycloak (`AUTH_DISABLED=false`), el worker `m7_consumer` y los contenedores pares del consorcio (`M4`, `M6`, `M8`, `M9`):
+```bash
+docker compose --profile consorcio -f docker-compose.yaml -f docker-compose.e2e.yml up -d --build --wait
+E2E_BASE_URL=http://localhost:8000 \
+E2E_KEYCLOAK_URL=http://localhost:8080 \
+E2E_M4_URL=http://localhost:8004 \
+E2E_M6_URL=http://localhost:8006 \
+E2E_M8_URL=http://localhost:8008 \
+E2E_M9_URL=http://localhost:8009 \
+E2E_REDIS_HOST=localhost \
+WEBHOOK_PASARELA_SECRET=e2e-webhook-secret \
+pytest -v tests/e2e
 ```
 
 ### 6. Ejecutar el cliente web responsive (RNF-15)

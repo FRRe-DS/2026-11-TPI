@@ -16,15 +16,37 @@ import httpx
 import pytest
 
 BASE_URL = os.getenv("E2E_BASE_URL")
+KEYCLOAK_URL = os.getenv("E2E_KEYCLOAK_URL", "").rstrip("/")
+CLIENT_ID = os.getenv("M7_CLIENT_ID", "m7-tarifas")
+CLIENT_SECRET = os.getenv("M7_CLIENT_SECRET", "m7-dev-secret")
 
 pytestmark = pytest.mark.skipif(
     not BASE_URL, reason="E2E_BASE_URL no definida: se omite la prueba E2E"
 )
 
 
+def _obtener_headers_auth() -> dict:
+    if not KEYCLOAK_URL:
+        return {}
+    token_url = f"{KEYCLOAK_URL}/realms/ds-2026-realm/protocol/openid-connect/token"
+    with httpx.Client(timeout=10.0) as kc:
+        resp = kc.post(
+            token_url,
+            data={
+                "grant_type": "client_credentials",
+                "client_id": CLIENT_ID,
+                "client_secret": CLIENT_SECRET,
+            },
+        )
+        resp.raise_for_status()
+        return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
 @pytest.fixture(scope="module")
 def api():
-    with httpx.Client(base_url=BASE_URL, timeout=10.0) as cliente:
+    with httpx.Client(
+        base_url=BASE_URL, headers=_obtener_headers_auth(), timeout=10.0
+    ) as cliente:
         yield cliente
 
 

@@ -27,6 +27,9 @@ from app.schemas.tarifas import (
 )
 
 CACHE_KEY_REGLA_ACTIVA = "m7:v1:tarifas:regla_activa:{tipo}"
+CACHE_KEY_RUTA_M4 = (
+    "m7:v1:rutas:{tipo}:{olat:.4f}:{olng:.4f}:{dlat:.4f}:{dlng:.4f}"
+)
 
 
 def _redondear_centavo(valor: Decimal) -> Decimal:
@@ -103,22 +106,36 @@ def estimar_tarifa_v1(datos: EstimacionNuevaV1, db: Session) -> Dict[str, Any]:
         distancia_km = datos.distancia_km
         duracion_min = datos.duracion_estimada_min
         if distancia_km is None or duracion_min is None:
-            if not ubicacion_m4_client.habilitada:
-                raise ProblemaDominioError(
-                    status=422,
-                    title="Integración con M4 Ubicación no configurada",
-                    detail="Debe enviar distancia_km y duracion_estimada_min o configurar M4_UBICACION_URL.",
-                    tipo="/errores/m4-no-configurado",
-                )
-            ruta = ubicacion_m4_client.estimar_ruta(
-                origen_lat=float(datos.origen_lat),
-                origen_lng=float(datos.origen_lng),
-                destino_lat=float(datos.destino_lat),
-                destino_lng=float(datos.destino_lng),
-                tipo_vehiculo=datos.tipo_vehiculo,
+            olat = float(datos.origen_lat)  # type: ignore[arg-type]
+            olng = float(datos.origen_lng)  # type: ignore[arg-type]
+            dlat = float(datos.destino_lat)  # type: ignore[arg-type]
+            dlng = float(datos.destino_lng)  # type: ignore[arg-type]
+            clave_ruta = CACHE_KEY_RUTA_M4.format(
+                tipo=datos.tipo_vehiculo.lower(),
+                olat=olat,
+                olng=olng,
+                dlat=dlat,
+                dlng=dlng,
             )
-            distancia_km = ruta["distancia_km"]
-            duracion_min = ruta["duracion_min"]
+            ruta = obtener_json(clave_ruta)
+            if ruta is None:
+                if not ubicacion_m4_client.habilitada:
+                    raise ProblemaDominioError(
+                        status=422,
+                        title="Integración con M4 Ubicación no configurada",
+                        detail="Debe enviar distancia_km y duracion_estimada_min o configurar M4_UBICACION_URL.",
+                        tipo="/errores/m4-no-configurado",
+                    )
+                ruta = ubicacion_m4_client.estimar_ruta(
+                    origen_lat=olat,
+                    origen_lng=olng,
+                    destino_lat=dlat,
+                    destino_lng=dlng,
+                    tipo_vehiculo=datos.tipo_vehiculo,
+                )
+                guardar_json(clave_ruta, ruta, ttl=settings.REDIS_TTL_PARAMETROS)
+            distancia_km = float(ruta["distancia_km"])
+            duracion_min = float(ruta["duracion_min"])
 
         regla = obtener_regla_activa_dict(datos.tipo_vehiculo, db)
         desglose = _calcular_desglose(
