@@ -31,36 +31,32 @@ def test_crud_medios_pago_v1_y_nunca_expone_token_pasarela(client):
     cliente_id = str(uuid.uuid4())
 
     # 1. Validaciones de negocio según tipo (422)
-    assert (
-        client.post(
-            "/api/v1/medios-pago",
-            json={"cliente_id": cliente_id, "tipo": "tarjeta"},
-        ).status_code
-        == 422
+    r_bad_tar = client.post(
+        "/api/v1/medios-pago",
+        json={"cliente_id": cliente_id, "tipo": "tarjeta"},
     )
-    assert (
-        client.post(
-            "/api/v1/medios-pago",
-            json={
-                "cliente_id": cliente_id,
-                "tipo": "efectivo",
-                "token_pasarela": "tok_no_permitido",
-            },
-        ).status_code
-        == 422
+    assert r_bad_tar.status_code == 422
+
+    r_bad_ef = client.post(
+        "/api/v1/medios-pago",
+        json={
+            "cliente_id": cliente_id,
+            "tipo": "efectivo",
+            "token_pasarela": "tok_no_permitido",
+        },
     )
-    assert (
-        client.post(
-            "/api/v1/medios-pago",
-            json={
-                "cliente_id": cliente_id,
-                "tipo": "billetera_virtual",
-                "token_pasarela": "tok_mp_123",
-                "ultimos_4": "1234",
-            },
-        ).status_code
-        == 422
+    assert r_bad_ef.status_code == 422
+
+    r_bad_bill = client.post(
+        "/api/v1/medios-pago",
+        json={
+            "cliente_id": cliente_id,
+            "tipo": "billetera_virtual",
+            "token_pasarela": "tok_mp_123",
+            "ultimos_4": "1234",
+        },
     )
+    assert r_bad_bill.status_code == 422
 
     # 2. Primer medio registrado queda automáticamente predeterminado y no expone token_pasarela
     r1 = client.post(
@@ -115,12 +111,14 @@ def test_crud_medios_pago_v1_y_nunca_expone_token_pasarela(client):
     assert items_post[1]["predeterminado"] is False
 
     # 6. DELETE: baja lógica (204) + idempotencia en repetición + 404 en PATCH posterior
-    assert client.delete(f"/api/v1/medios-pago/{m2['id']}").status_code == 204
-    assert client.delete(f"/api/v1/medios-pago/{m2['id']}").status_code == 204
-    assert (
-        client.patch(f"/api/v1/medios-pago/{m2['id']}", json={"alias": "Otro"}).status_code
-        == 404
+    r_del_1 = client.delete(f"/api/v1/medios-pago/{m2['id']}")
+    assert r_del_1.status_code == 204
+    r_del_2 = client.delete(f"/api/v1/medios-pago/{m2['id']}")
+    assert r_del_2.status_code == 204
+    r_patch_baja = client.patch(
+        f"/api/v1/medios-pago/{m2['id']}", json={"alias": "Otro"}
     )
+    assert r_patch_baja.status_code == 404
 
     # Listado solo devuelve los vigentes (m1)
     items_final = client.get(f"/api/v1/medios-pago?cliente_id={cliente_id}").json()["items"]
@@ -149,18 +147,16 @@ def test_pago_sin_metodo_usa_predeterminado_o_efectivo(client):
     assert r_ef.json()["estado"] == "aprobado"
 
     # Con tarjeta predeterminada -> usa tarjeta (pendiente de pasarela)
-    assert (
-        client.post(
-            "/api/v1/medios-pago",
-            json={
-                "cliente_id": cliente_id,
-                "tipo": "tarjeta",
-                "token_pasarela": "tok_card_abc",
-                "ultimos_4": "1111",
-            },
-        ).status_code
-        == 201
+    r_reg = client.post(
+        "/api/v1/medios-pago",
+        json={
+            "cliente_id": cliente_id,
+            "tipo": "tarjeta",
+            "token_pasarela": "tok_card_abc",
+            "ultimos_4": "1111",
+        },
     )
+    assert r_reg.status_code == 201
     viaje_2 = str(uuid.uuid4())
     _crear_tarifa_final(client, viaje_2)
     r_tar = client.post(
@@ -215,17 +211,15 @@ def test_cargo_cancelacion_sin_metodo_se_cobra_al_registrar_tarjeta(client):
     assert cargo_actualizado["estado"] == "pendiente"
 
     # 3. Cliente pasa su predeterminado a efectivo; un nuevo cargo sin metodo usa igual la billetera registrada
-    assert (
-        client.post(
-            "/api/v1/medios-pago",
-            json={
-                "cliente_id": cliente_id,
-                "tipo": "efectivo",
-                "predeterminado": True,
-            },
-        ).status_code
-        == 201
+    r_ef_pred = client.post(
+        "/api/v1/medios-pago",
+        json={
+            "cliente_id": cliente_id,
+            "tipo": "efectivo",
+            "predeterminado": True,
+        },
     )
+    assert r_ef_pred.status_code == 201
     reserva_2 = str(uuid.uuid4())
     r_cargo_2 = client.post(
         "/api/v1/cargos-cancelacion",
@@ -282,51 +276,44 @@ def test_claim_roles_plano_y_control_rol_operador_en_escritura(client, monkeypat
         assert r_ok.status_code == 201, r_ok.text
 
         # 2. CLIENTE NO puede registrar ni consultar medios de otro cliente -> 403
-        assert (
-            client.post(
-                "/api/v1/medios-pago",
-                json={"cliente_id": otro_cliente_id, "tipo": "efectivo"},
-                headers=headers_cli,
-            ).status_code
-            == 403
+        r_otro_post = client.post(
+            "/api/v1/medios-pago",
+            json={"cliente_id": otro_cliente_id, "tipo": "efectivo"},
+            headers=headers_cli,
         )
-        assert (
-            client.get(
-                f"/api/v1/medios-pago?cliente_id={otro_cliente_id}",
-                headers=headers_cli,
-            ).status_code
-            == 403
+        assert r_otro_post.status_code == 403
+        r_otro_get = client.get(
+            f"/api/v1/medios-pago?cliente_id={otro_cliente_id}",
+            headers=headers_cli,
         )
+        assert r_otro_get.status_code == 403
 
         # 3. CLIENTE NO puede crear reglas de tarifa ni liquidaciones aunque tenga el scope -> 403
-        assert (
-            client.post(
-                "/api/v1/tarifas/reglas",
-                json={
-                    "tipo_vehiculo": "auto",
-                    "tarifa_base": 600.0,
-                    "precio_por_km": 200.0,
-                    "precio_por_minuto": 60.0,
-                    "tarifa_minima": 900.0,
-                    "cargo_cancelacion": 450.0,
-                    "activa": False,
-                },
-                headers=headers_cli,
-            ).status_code
-            == 403
+        r_regla_403 = client.post(
+            "/api/v1/tarifas/reglas",
+            json={
+                "tipo_vehiculo": "auto",
+                "tarifa_base": 600.0,
+                "precio_por_km": 200.0,
+                "precio_por_minuto": 60.0,
+                "tarifa_minima": 900.0,
+                "cargo_cancelacion": 450.0,
+                "activa": False,
+            },
+            headers=headers_cli,
         )
-        assert (
-            client.post(
-                "/api/v1/liquidaciones",
-                json={
-                    "beneficiario_id": otro_cliente_id,
-                    "periodo_desde": "2026-11-01",
-                    "periodo_hasta": "2026-11-30",
-                },
-                headers=headers_cli,
-            ).status_code
-            == 403
+        assert r_regla_403.status_code == 403
+
+        r_liq_403 = client.post(
+            "/api/v1/liquidaciones",
+            json={
+                "beneficiario_id": otro_cliente_id,
+                "periodo_desde": "2026-11-01",
+                "periodo_hasta": "2026-11-30",
+            },
+            headers=headers_cli,
         )
+        assert r_liq_403.status_code == 403
 
         # 4. OPERADOR con claim plano `roles: ["OPERADOR"]` SÍ puede crear reglas -> 201
         tok_operador = _emitir_token(
