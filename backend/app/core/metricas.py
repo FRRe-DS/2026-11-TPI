@@ -15,6 +15,8 @@ from functools import wraps
 from fastapi import HTTPException
 from opentelemetry import metrics
 
+from app.core.trazabilidad import redactar_texto_sensible
+
 _meter = metrics.get_meter("m7.tarifas-pagos")
 
 estimaciones_tarifa = _meter.create_counter(
@@ -55,7 +57,10 @@ def medir_estimacion(fn):
     @wraps(fn)
     def wrapper(datos, *args, **kwargs):
         inicio = time.perf_counter()
-        atributos = {"tipo_vehiculo": str(datos.tipo_vehiculo).lower(), "resultado": "ok"}
+        atributos = {
+            "tipo_vehiculo": redactar_texto_sensible(str(datos.tipo_vehiculo)).lower(),
+            "resultado": "ok",
+        }
         try:
             return fn(datos, *args, **kwargs)
         except HTTPException as exc:
@@ -81,7 +86,12 @@ def medir_operacion_pago(operacion):
                 respuesta = fn(*args, **kwargs)
             except HTTPException as exc:
                 operaciones_pago.add(
-                    1, {"operacion": operacion, "resultado": "rechazado", "codigo": str(exc.detail)}
+                    1,
+                    {
+                        "operacion": operacion,
+                        "resultado": "rechazado",
+                        "codigo": redactar_texto_sensible(str(exc.detail)),
+                    },
                 )
                 raise
             except Exception as exc:
