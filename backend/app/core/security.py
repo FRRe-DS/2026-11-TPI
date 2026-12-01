@@ -3,11 +3,12 @@ Módulo de Seguridad y Autenticación con Keycloak (RNF-12).
 Valida tokens JWT Bearer emitidos por Keycloak (realm ds-2026-realm)
 y comprueba la autorización basada en Scopes OAuth2 según docs/openapi.yml.
 """
+import hmac
 import logging
 from typing import Any, Callable, Dict, List, Optional, Set
 
 import jwt
-from fastapi import Depends, Request
+from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -227,3 +228,79 @@ def requerir_alcance(alcance_requerido: str) -> Callable[..., Any]:
         return usuario
 
     return dependencia_alcance
+
+
+def validar_webhook_secret(
+    x_webhook_secret: Optional[str] = Header(default=None, alias="X-Webhook-Secret"),
+) -> str:
+    """
+    Valida el secreto compartido de la pasarela en `X-Webhook-Secret` (RNF-06).
+    Responde 401 si falta, no está configurado o no coincide.
+    """
+    secreto_esperado = settings.WEBHOOK_PASARELA_SECRET
+    if not secreto_esperado or not x_webhook_secret:
+        raise StarletteHTTPException(
+            status_code=401,
+            detail="Falta el secreto de webhook o no es válido.",
+        )
+    if not hmac.compare_digest(x_webhook_secret, secreto_esperado):
+        raise StarletteHTTPException(
+            status_code=401,
+            detail="El secreto de webhook no es válido.",
+        )
+    return x_webhook_secret
+
+
+def _extraer_roles_usuario(usuario: Dict[str, Any]) -> Set[str]:
+    """Obtiene los roles normalizados en mayúsculas desde el payload JWT o scopes."""
+    roles: Set[str] = set()
+    payload = usuario.get("payload") or {}
+    if isinstance(payload, dict):
+        for r in payload.get("realm_access", {}).get("roles", []) or []:
+            if r:
+                roles.add(str(r).strip().upper())
+        for client_data in (payload.get("resource_access") or {}).values():
+            if isinstance(client_data, dict):
+                for r in client_data.get("roles", []) or []:
+                    if r:
+                        roles.add(str(r).strip().upper())
+    for s in usuario.get("scopes", []):
+        if s:
+            roles.add(str(s).strip().upper())
+    return roles
+
+
+def es_rol_restringido(usuario: Dict[str, Any], rol_objetivo: str) -> bool:
+    """
+    Indica si el usuario posee el rol de persona (`CLIENTE` o `CONDUCTOR`)
+    y no tiene un rol administrativo (`OPERADOR` / `ADMIN`).
+    """
+    if settings.AUTH_DISABLED and usuario.get("sub") == "anonymous-dev":
+        return False
+    roles = _extraer_roles_usuario(usuario)
+    if "OPERADOR" in roles or "ADMIN" in roles:
+        return False
+    return rol_objetivo.strip().upper() in roles
+
+
+def verificar_dueno_recurso(
+    usuario: Dict[str, Any],
+    dueno_id: Optional[str],
+    rol_objetivo: str,
+) -> None:
+    """
+    Controla propiedad del recurso según RF-1.3 cuando AUTH_DISABLED=false:
+    - CLIENTE solo ve sus propios pagos (`sub == cliente_id`).
+    - CONDUCTOR solo ve sus propias liquidaciones/saldo (`sub == beneficiario_id`).
+    Si no coincide, responde 403 Sin permiso.
+    """
+    if settings.AUTH_DISABLED:
+        return
+    if not es_rol_restringido(usuario, rol_objetivo):
+        return
+    sub = str(usuario.get("sub") or "")
+    if not dueno_id or not sub or sub != str(dueno_id):
+        raise StarletteHTTPException(
+            status_code=403,
+            detail="No tiene permiso para acceder a recursos de otro usuario.",
+        )

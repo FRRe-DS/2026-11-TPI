@@ -40,6 +40,7 @@ class Settings:
     # Dependencias externas y Resiliencia (RNF-06, RNF-13)
     # Si PASARELA_PAGO_URL está vacía, M7 opera en modo simulado local.
     PASARELA_PAGO_URL: str = os.getenv("PASARELA_PAGO_URL", "").strip()
+    WEBHOOK_PASARELA_SECRET: str = os.getenv("WEBHOOK_PASARELA_SECRET", "").strip()
     M4_UBICACION_URL: str = os.getenv("M4_UBICACION_URL", "").strip()
     M6_VIAJES_URL: str = os.getenv("M6_VIAJES_URL", "").strip()
     M9_RESERVAS_URL: str = os.getenv("M9_RESERVAS_URL", "").strip()
