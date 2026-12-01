@@ -61,8 +61,9 @@ TAGS_METADATA: List[Dict[str, str]] = [
     },
 ]
 
-# Permisos (scopes) por operación según README y contrato de seguridad M1/M7
+# Permisos (scopes) por operación según README y contrato oficial M1/M7
 SCOPES_POR_OPERACION: Dict[str, List[str]] = {
+    # Rutas legacy
     "obtenerParametrosTarifa": ["tarifas:read"],
     "estimarTarifa": ["tarifas:read"],
     "registrarMedioPago": ["pagos:write"],
@@ -75,11 +76,43 @@ SCOPES_POR_OPERACION: Dict[str, List[str]] = {
     "obtenerHistorialFinanciero": ["pagos:read"],
     "crearLiquidacion": ["liquidaciones:write"],
     "listarLiquidacionesConductor": ["liquidaciones:read"],
+    # Rutas contrato oficial /api/v1/
+    "estimarTarifaV1": ["tarifas:read"],
+    "calcularTarifaFinal": ["tarifas:write"],
+    "obtenerTarifaFinal": ["tarifas:read"],
+    "listarReglas": ["tarifas:read"],
+    "crearRegla": ["tarifas:write"],
+    "obtenerRegla": ["tarifas:read"],
+    "actualizarRegla": ["tarifas:write"],
+    "crearPago": ["pagos:write"],
+    "listarPagos": ["pagos:read"],
+    "obtenerPago": ["pagos:read"],
+    "listarMovimientos": ["pagos:read"],
+    "registrarCargoCancelacion": ["pagos:write"],
+    "reembolsarPago": ["pagos:write"],
+    "listarReembolsos": ["pagos:read"],
+    "generarLiquidacion": ["liquidaciones:write"],
+    "listarLiquidaciones": ["liquidaciones:read"],
+    "obtenerSaldo": ["liquidaciones:read"],
+    "obtenerLiquidacion": ["liquidaciones:read"],
+    "confirmarTransferencia": ["liquidaciones:write"],
+    "anularLiquidacion": ["liquidaciones:write"],
+}
+
+# Operaciones públicas sin Bearer JWT (salud y webhook con X-Webhook-Secret)
+OPERACIONES_SIN_JWT = {"verificarSalud", "webhookPasarela"}
+
+# Operaciones POST con Idempotency-Key que devuelven 201 al crear y 200 en reintento idempotente
+OPERACIONES_CREACION_IDEMPOTENTE = {
+    "crearPago",
+    "registrarCargoCancelacion",
+    "reembolsarPago",
 }
 
 # Respuestas de error de dominio/operación adicionales que pueden ocurrir por endpoint
 ERRORES_POR_OPERACION: Dict[str, List[str]] = {
     "verificarSalud": ["500", "503"],
+    # Rutas legacy
     "obtenerParametrosTarifa": ["401", "403", "500", "503"],
     "estimarTarifa": ["400", "401", "403", "404", "422", "500", "503"],
     "registrarMedioPago": ["400", "401", "403", "422", "500", "503"],
@@ -92,6 +125,28 @@ ERRORES_POR_OPERACION: Dict[str, List[str]] = {
     "obtenerHistorialFinanciero": ["401", "403", "404", "500", "503"],
     "crearLiquidacion": ["400", "401", "403", "409", "422", "500", "503"],
     "listarLiquidacionesConductor": ["401", "403", "500", "503"],
+    # Rutas contrato oficial /api/v1/
+    "estimarTarifaV1": ["400", "401", "403", "413", "415", "422", "500", "503"],
+    "calcularTarifaFinal": ["400", "401", "403", "409", "413", "415", "422", "500", "503"],
+    "obtenerTarifaFinal": ["400", "401", "403", "404", "500", "503"],
+    "listarReglas": ["400", "401", "403", "500", "503"],
+    "crearRegla": ["400", "401", "403", "413", "415", "422", "500", "503"],
+    "obtenerRegla": ["400", "401", "403", "404", "500", "503"],
+    "actualizarRegla": ["400", "401", "403", "404", "413", "415", "422", "500", "503"],
+    "crearPago": ["400", "401", "403", "404", "409", "413", "415", "422", "500", "503"],
+    "listarPagos": ["400", "401", "403", "500", "503"],
+    "obtenerPago": ["400", "401", "403", "404", "500", "503"],
+    "listarMovimientos": ["400", "401", "403", "404", "500", "503"],
+    "webhookPasarela": ["400", "401", "404", "409", "413", "415", "422", "500", "503"],
+    "registrarCargoCancelacion": ["400", "401", "403", "409", "413", "415", "422", "500", "503"],
+    "reembolsarPago": ["400", "401", "403", "404", "409", "413", "415", "422", "500", "503"],
+    "listarReembolsos": ["400", "401", "403", "404", "500", "503"],
+    "generarLiquidacion": ["400", "401", "403", "409", "413", "415", "422", "500", "503"],
+    "listarLiquidaciones": ["400", "401", "403", "500", "503"],
+    "obtenerSaldo": ["400", "401", "403", "500", "503"],
+    "obtenerLiquidacion": ["400", "401", "403", "404", "500", "503"],
+    "confirmarTransferencia": ["400", "401", "403", "404", "409", "413", "415", "422", "500", "503"],
+    "anularLiquidacion": ["400", "401", "403", "404", "409", "500", "503"],
 }
 
 REF_RESPUESTA_POR_STATUS: Dict[str, str] = {
@@ -100,6 +155,8 @@ REF_RESPUESTA_POR_STATUS: Dict[str, str] = {
     "403": "#/components/responses/SinPermiso",
     "404": "#/components/responses/NoEncontrado",
     "409": "#/components/responses/Conflicto",
+    "413": "#/components/responses/CuerpoDemasiadoGrande",
+    "415": "#/components/responses/TipoNoSoportado",
     "422": "#/components/responses/NoProcesable",
     "500": "#/components/responses/ErrorInterno",
     "503": "#/components/responses/ServicioNoDisponible",
@@ -287,6 +344,13 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
                 "pattern": "^[A-Za-z0-9._-]{1,128}$",
             },
         },
+        "Location": {
+            "description": "URL del recurso creado.",
+            "schema": {
+                "type": "string",
+                "format": "uri-reference",
+            },
+        },
         "RetryAfter": {
             "description": "Segundos sugeridos antes de reintentar la solicitud.",
             "schema": {
@@ -318,7 +382,7 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
             "Solicitud inválida: datos de negocio o formato incorrectos (RFC 9457)."
         ),
         "NoAutenticado": _resp_problema(
-            "No autenticado: falta el token JWT o es inválido (RFC 9457)."
+            "No autenticado: falta el token JWT (o secreto de webhook) o no es válido (RFC 9457)."
         ),
         "SinPermiso": _resp_problema(
             "Sin permiso: el token no posee el scope o rol requerido (RFC 9457)."
@@ -329,14 +393,20 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
         "Conflicto": _resp_problema(
             "Conflicto de estado o regla de negocio incompatible (RFC 9457)."
         ),
+        "CuerpoDemasiadoGrande": _resp_problema(
+            "El cuerpo de la solicitud supera el límite de 1 MiB (RFC 9457)."
+        ),
+        "TipoNoSoportado": _resp_problema(
+            "El encabezado Content-Type del cuerpo debe ser application/json (RFC 9457)."
+        ),
         "NoProcesable": _resp_problema(
-            "Entidad no procesable: error de validación del esquema de entrada (RFC 9457)."
+            "Entidad no procesable: regla de negocio o esquema inválido (RFC 9457)."
         ),
         "ErrorInterno": _resp_problema(
             "Error interno inesperado en M7 sin exposición de detalles sensibles (RFC 9457)."
         ),
         "ServicioNoDisponible": _resp_problema(
-            "Servicio o base de datos temporalmente no disponible (RFC 9457).",
+            "Servicio, base de datos o pasarela temporalmente no disponible (RFC 9457).",
             incluir_retry_after=True,
         ),
     }
@@ -357,7 +427,7 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
             op_id = operacion.get("operationId", "")
 
             # Seguridad declarada por operación
-            if op_id == "verificarSalud":
+            if op_id in OPERACIONES_SIN_JWT:
                 operacion["security"] = []
             elif op_id in SCOPES_POR_OPERACION:
                 scopes_op = SCOPES_POR_OPERACION[op_id]
@@ -368,8 +438,8 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
 
             responses = operacion.setdefault("responses", {})
 
-            # Agregar X-Request-Id y X-Correlation-ID a respuestas exitosas (2xx)
-            for status_code, resp_obj in responses.items():
+            # Agregar X-Request-Id, X-Correlation-ID (y Location en 201) a respuestas 2xx
+            for status_code, resp_obj in list(responses.items()):
                 if status_code.startswith("2") and isinstance(resp_obj, dict) and "$ref" not in resp_obj:
                     resp_headers = resp_obj.setdefault("headers", {})
                     resp_headers.setdefault(
@@ -378,6 +448,26 @@ def construir_esquema_openapi(app: FastAPI) -> Dict[str, Any]:
                     resp_headers.setdefault(
                         "X-Correlation-ID", {"$ref": "#/components/headers/XCorrelationId"}
                     )
+                    if status_code == "201":
+                        resp_headers.setdefault(
+                            "Location", {"$ref": "#/components/headers/Location"}
+                        )
+
+            # Documentar 200 (respuesta idempotente) en POST de creación con Idempotency-Key
+            if op_id in OPERACIONES_CREACION_IDEMPOTENTE and "201" in responses and "200" not in responses:
+                resp_201 = responses["201"]
+                if isinstance(resp_201, dict):
+                    responses["200"] = {
+                        "description": (
+                            "Respuesta idempotente: se devuelve el resultado original "
+                            "asociado a la misma Idempotency-Key sin repetir la operación."
+                        ),
+                        "headers": {
+                            "X-Request-Id": {"$ref": "#/components/headers/XRequestId"},
+                            "X-Correlation-ID": {"$ref": "#/components/headers/XCorrelationId"},
+                        },
+                        "content": resp_201.get("content", {}),
+                    }
 
             # Reemplazar 422 por defecto de FastAPI por la respuesta estándar RFC 9457
             if "422" in responses:

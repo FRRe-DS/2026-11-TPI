@@ -128,12 +128,24 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
           $ref: '#/components/responses/ServicioNoDisponible'
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - tarifas:read
+      - bearerAuth: []
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
@@ -145,7 +157,9 @@ paths:
       description: Calcula y registra la tarifa final única de un viaje terminado.
       operationId: calcularTarifaFinal
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - tarifas:write
+      - bearerAuth: []
       parameters:
       - name: viaje_id
         in: path
@@ -172,8 +186,22 @@ paths:
               $ref: '#/components/headers/XRequestId'
             X-Correlation-ID:
               $ref: '#/components/headers/XCorrelationId'
+            Location:
+              $ref: '#/components/headers/Location'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -185,7 +213,9 @@ paths:
       description: Consulta la tarifa final registrada para un viaje.
       operationId: obtenerTarifaFinal
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - tarifas:read
+      - bearerAuth: []
       parameters:
       - name: viaje_id
         in: path
@@ -208,6 +238,14 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -223,7 +261,9 @@ paths:
       description: Lista las reglas de tarifa paginadas.
       operationId: listarReglas
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - tarifas:read
+      - bearerAuth: []
       parameters:
       - name: tipo_vehiculo
         in: query
@@ -277,6 +317,12 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -288,7 +334,9 @@ paths:
       description: Crea una nueva regla de tarifa.
       operationId: crearRegla
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - tarifas:write
+      - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -307,8 +355,20 @@ paths:
               $ref: '#/components/headers/XRequestId'
             X-Correlation-ID:
               $ref: '#/components/headers/XCorrelationId'
+            Location:
+              $ref: '#/components/headers/Location'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -324,7 +384,9 @@ paths:
       description: Consulta una regla de tarifa por ID.
       operationId: obtenerRegla
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - tarifas:read
+      - bearerAuth: []
       parameters:
       - name: regla_id
         in: path
@@ -347,6 +409,14 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -358,7 +428,9 @@ paths:
       description: Actualiza parcialmente una regla de tarifa.
       operationId: actualizarRegla
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - tarifas:write
+      - bearerAuth: []
       parameters:
       - name: regla_id
         in: path
@@ -387,6 +459,18 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -774,7 +858,9 @@ paths:
       description: Registra el pago de un viaje validando el monto contra su tarifa final.
       operationId: crearPago
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
       parameters:
       - name: Idempotency-Key
         in: header
@@ -803,8 +889,36 @@ paths:
               $ref: '#/components/headers/XRequestId'
             X-Correlation-ID:
               $ref: '#/components/headers/XCorrelationId'
+            Location:
+              $ref: '#/components/headers/Location'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '200':
+          description: 'Respuesta idempotente: se devuelve el resultado original asociado a la misma Idempotency-Key
+            sin repetir la operación.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoV1'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -816,7 +930,9 @@ paths:
       description: Lista pagos paginados con filtros opcionales.
       operationId: listarPagos
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
       parameters:
       - name: viaje_id
         in: query
@@ -890,6 +1006,12 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -932,10 +1054,23 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
           $ref: '#/components/responses/ServicioNoDisponible'
+      security: []
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
@@ -947,7 +1082,9 @@ paths:
       description: Consulta un pago por ID.
       operationId: obtenerPago
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
       parameters:
       - name: pago_id
         in: path
@@ -970,6 +1107,14 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -985,7 +1130,9 @@ paths:
       description: Lista los movimientos auditables de un pago.
       operationId: listarMovimientos
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
       parameters:
       - name: pago_id
         in: path
@@ -1029,6 +1176,14 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -1044,7 +1199,9 @@ paths:
       description: Registra el cargo fijo por cancelación con tarjeta o billetera virtual.
       operationId: registrarCargoCancelacion
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
       parameters:
       - name: Idempotency-Key
         in: header
@@ -1073,8 +1230,34 @@ paths:
               $ref: '#/components/headers/XRequestId'
             X-Correlation-ID:
               $ref: '#/components/headers/XCorrelationId'
+            Location:
+              $ref: '#/components/headers/Location'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '200':
+          description: 'Respuesta idempotente: se devuelve el resultado original asociado a la misma Idempotency-Key
+            sin repetir la operación.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoV1'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -1090,7 +1273,9 @@ paths:
       description: Registra un reembolso total o parcial de un pago aprobado.
       operationId: reembolsarPago
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - pagos:write
+      - bearerAuth: []
       parameters:
       - name: pago_id
         in: path
@@ -1126,8 +1311,36 @@ paths:
               $ref: '#/components/headers/XRequestId'
             X-Correlation-ID:
               $ref: '#/components/headers/XCorrelationId'
+            Location:
+              $ref: '#/components/headers/Location'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '200':
+          description: 'Respuesta idempotente: se devuelve el resultado original asociado a la misma Idempotency-Key
+            sin repetir la operación.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReembolsoV1'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -1139,7 +1352,9 @@ paths:
       description: Lista los reembolsos registrados para un pago.
       operationId: listarReembolsos
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
       parameters:
       - name: pago_id
         in: path
@@ -1183,6 +1398,14 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -1290,7 +1513,9 @@ paths:
       description: Genera una liquidación agrupando pagos aprobados del beneficiario en el período.
       operationId: generarLiquidacion
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - liquidaciones:write
+      - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -1309,8 +1534,22 @@ paths:
               $ref: '#/components/headers/XRequestId'
             X-Correlation-ID:
               $ref: '#/components/headers/XCorrelationId'
+            Location:
+              $ref: '#/components/headers/Location'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -1322,7 +1561,9 @@ paths:
       description: Lista las liquidaciones paginadas con filtro por beneficiario o estado.
       operationId: listarLiquidaciones
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - liquidaciones:read
+      - bearerAuth: []
       parameters:
       - name: beneficiario_id
         in: query
@@ -1378,6 +1619,12 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -1393,7 +1640,9 @@ paths:
       description: Consulta el saldo pendiente de liquidar, liquidado pendiente y transferido.
       operationId: obtenerSaldo
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - liquidaciones:read
+      - bearerAuth: []
       parameters:
       - name: beneficiario_id
         in: path
@@ -1416,6 +1665,12 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -1431,7 +1686,9 @@ paths:
       description: Consulta una liquidación por ID.
       operationId: obtenerLiquidacion
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - liquidaciones:read
+      - bearerAuth: []
       parameters:
       - name: liquidacion_id
         in: path
@@ -1454,6 +1711,14 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -1469,7 +1734,9 @@ paths:
       description: Registra la transferencia al beneficiario cambiando el estado a transferida.
       operationId: confirmarTransferencia
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - liquidaciones:write
+      - bearerAuth: []
       parameters:
       - name: liquidacion_id
         in: path
@@ -1498,6 +1765,20 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoNoSoportado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -1513,7 +1794,9 @@ paths:
       description: Anula una liquidación pendiente y libera sus pagos asociados.
       operationId: anularLiquidacion
       security:
-      - HTTPBearer: []
+      - oauth2:
+        - liquidaciones:write
+      - bearerAuth: []
       parameters:
       - name: liquidacion_id
         in: path
@@ -1536,6 +1819,16 @@ paths:
               $ref: '#/components/headers/XCorrelationId'
         '422':
           $ref: '#/components/responses/NoProcesable'
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
         '500':
           $ref: '#/components/responses/ErrorInterno'
         '503':
@@ -3284,6 +3577,11 @@ components:
         minLength: 1
         maxLength: 128
         pattern: ^[A-Za-z0-9._-]{1,128}$
+    Location:
+      description: URL del recurso creado.
+      schema:
+        type: string
+        format: uri-reference
     RetryAfter:
       description: Segundos sugeridos antes de reintentar la solicitud.
       schema:
@@ -3302,7 +3600,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problema'
     NoAutenticado:
-      description: 'No autenticado: falta el token JWT o es inválido (RFC 9457).'
+      description: 'No autenticado: falta el token JWT (o secreto de webhook) o no es válido (RFC 9457).'
       headers:
         X-Request-Id:
           $ref: '#/components/headers/XRequestId'
@@ -3345,8 +3643,30 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problema'
+    CuerpoDemasiadoGrande:
+      description: El cuerpo de la solicitud supera el límite de 1 MiB (RFC 9457).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+        X-Correlation-ID:
+          $ref: '#/components/headers/XCorrelationId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    TipoNoSoportado:
+      description: El encabezado Content-Type del cuerpo debe ser application/json (RFC 9457).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+        X-Correlation-ID:
+          $ref: '#/components/headers/XCorrelationId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
     NoProcesable:
-      description: 'Entidad no procesable: error de validación del esquema de entrada (RFC 9457).'
+      description: 'Entidad no procesable: regla de negocio o esquema inválido (RFC 9457).'
       headers:
         X-Request-Id:
           $ref: '#/components/headers/XRequestId'
@@ -3368,7 +3688,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problema'
     ServicioNoDisponible:
-      description: Servicio o base de datos temporalmente no disponible (RFC 9457).
+      description: Servicio, base de datos o pasarela temporalmente no disponible (RFC 9457).
       headers:
         X-Request-Id:
           $ref: '#/components/headers/XRequestId'
