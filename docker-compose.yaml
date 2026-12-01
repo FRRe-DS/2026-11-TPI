@@ -104,6 +104,7 @@ services:
       KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
       KEYCLOAK_ISSUER: http://localhost:8080/realms/ds-2026-realm,http://keycloak:8080/realms/ds-2026-realm
       AUTH_DISABLED: ${AUTH_DISABLED:-true}
+      WEBHOOK_PASARELA_SECRET: ${WEBHOOK_PASARELA_SECRET:-}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_DB: 0
@@ -116,7 +117,10 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       RABBITMQ_VHOST: /
-      RABBITMQ_EXCHANGE: transporte.eventos
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-transporte.eventos}
+      RABBITMQ_M6_EXCHANGE: ${RABBITMQ_M6_EXCHANGE:-m6.events}
+      RABBITMQ_M6_QUEUE: ${RABBITMQ_M6_QUEUE:-m7.trips}
+      RABBITMQ_M6_ROUTING_KEYS: ${RABBITMQ_M6_ROUTING_KEYS:-trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado}
       RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-true}
       PASARELA_PAGO_URL: ${PASARELA_PAGO_URL:-}
       M4_UBICACION_URL: ${M4_UBICACION_URL:-}

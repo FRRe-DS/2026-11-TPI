@@ -112,12 +112,20 @@ npx --yes @apidevtools/swagger-cli validate docs/openapi.yml
 
 ---
 
-## 📨 Catálogo de Eventos Común (RNF-03.1)
+## 📨 Catálogo de Eventos Común y Consumidor M6 (RNF-03.1 / RNF-10)
 
 El contrato de comunicación asíncrona de M7 se encuentra documentado en [docs/catalogo-eventos.md](docs/catalogo-eventos.md), detallando:
 *   Formato estándar de mensajes (*Envelope* JSON en `snake_case` con `event_id`, `correlation_id` e `idempotency_key`).
 *   Eventos emitidos por M7 hacia otros módulos (`pago.autorizado`, `pago.capturado`, `pago.fallido`, `cargo_cancelacion.registrado`, `pago.reintegrado` y `liquidacion.generada`).
-*   Eventos externos consumidos desde M6/M9 (`viaje.finalizado` y `viaje.cancelado`).
+*   Consumidor adaptable para eventos de M6/M9 en `backend/app/core/rabbitmq_consumer.py` (`python -m app.core.rabbitmq_consumer`), configurable por entorno (`RABBITMQ_M6_EXCHANGE`, `RABBITMQ_M6_QUEUE`, `RABBITMQ_M6_ROUTING_KEYS`), con deduplicación por `event_id` y soporte dual para `viaje.finalizado`/`viaje.cancelado` y `TripCompleted`/`TripCancelled` (`durationSeconds`).
+
+## 🧪 Pruebas E2E y Carga del Contrato Oficial (`/api/v1/...`)
+
+*   **E2E contra MySQL real en Docker:** `tests/e2e/test_flujo_v1_e2e.py` (recorre estimación, tarifa final, pago + idempotencia + webhook `X-Webhook-Secret`, reembolso, cargo por cancelación, liquidación, transferencia y saldo).
+*   **Prueba de carga K6 para contrato oficial:**
+    ```bash
+    docker compose --profile carga run --rm k6 run -o opentelemetry /scripts/carga-v1.js
+    ```
 
 ## 🛡️ Resiliencia Activa (RNF-13)
 

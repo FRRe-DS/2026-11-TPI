@@ -30,6 +30,7 @@ from app.core.contrato_utils import (
 from app.core.errors import ProblemaDominioError
 from app.core.metricas import medir_operacion_pago
 from app.core.rabbitmq import publicar_evento
+from app.core.trazabilidad import registrar_entidades_correlacion
 from app.core.security import es_rol_restringido, verificar_dueno_recurso
 from app.core.trazabilidad import obtener_contexto_correlacion
 from app.models.idempotencia import ClaveIdempotencia
@@ -56,6 +57,7 @@ def crear_pago_v1(
     db: Session,
 ) -> Union[Dict[str, Any], JSONResponse]:
     """Registra el pago de un viaje validando el monto contra TarifaFinal."""
+    registrar_entidades_correlacion(viaje_id=str(datos.viaje_id))
     request_hash = calcular_hash_cuerpo(datos)
     respuesta_previa = reservar_idempotencia(
         db=db,
@@ -251,6 +253,7 @@ def obtener_pago_v1(
     pago = db.scalar(select(PagoContrato).where(PagoContrato.id == pago_id))
     if pago is None:
         raise StarletteHTTPException(status_code=404, detail="Pago no encontrado.")
+    registrar_entidades_correlacion(viaje_id=pago.viaje_id, reserva_id=pago.reserva_id)
     verificar_dueno_recurso(usuario, pago.cliente_id, "CLIENTE")
     return pago.to_dict()
 
@@ -303,6 +306,7 @@ def procesar_webhook_pasarela_v1(
     )
     if pago is None:
         raise StarletteHTTPException(status_code=404, detail="Pago no encontrado.")
+    registrar_entidades_correlacion(viaje_id=pago.viaje_id, reserva_id=pago.reserva_id)
 
     if pago.estado != "pendiente":
         return pago.to_dict()
@@ -354,6 +358,10 @@ def registrar_cargo_cancelacion_v1(
     db: Session,
 ) -> Union[Dict[str, Any], JSONResponse]:
     """Registra un cargo fijo por cancelación (sin efectivo, queda pendiente de pasarela)."""
+    registrar_entidades_correlacion(
+        viaje_id=str(datos.viaje_id) if datos.viaje_id else None,
+        reserva_id=str(datos.reserva_id) if datos.reserva_id else None,
+    )
     request_hash = calcular_hash_cuerpo(datos)
     respuesta_previa = reservar_idempotencia(
         db=db,
@@ -505,6 +513,7 @@ def reembolsar_pago_v1(
     if pago is None:
         db.rollback()
         raise StarletteHTTPException(status_code=404, detail="Pago no encontrado.")
+    registrar_entidades_correlacion(viaje_id=pago.viaje_id, reserva_id=pago.reserva_id)
 
     if pago.estado not in ("aprobado", "reembolsado_parcial"):
         db.rollback()

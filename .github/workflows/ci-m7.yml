@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KC_PASSWORD: solo-para-ci
+      WEBHOOK_PASARELA_SECRET: solo-para-ci-webhook
     steps:
       - uses: actions/checkout@v7
         with:

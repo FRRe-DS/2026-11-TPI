@@ -75,6 +75,12 @@ class Settings:
     RABBITMQ_PASSWORD: str = os.getenv("RABBITMQ_PASSWORD", "guest")
     RABBITMQ_VHOST: str = os.getenv("RABBITMQ_VHOST", "/")
     RABBITMQ_EXCHANGE: str = os.getenv("RABBITMQ_EXCHANGE", "transporte.eventos")
+    RABBITMQ_M6_EXCHANGE: str = os.getenv("RABBITMQ_M6_EXCHANGE", "m6.events")
+    RABBITMQ_M6_QUEUE: str = os.getenv("RABBITMQ_M6_QUEUE", "m7.trips")
+    RABBITMQ_M6_ROUTING_KEYS: str = os.getenv(
+        "RABBITMQ_M6_ROUTING_KEYS",
+        "trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado",
+    )
     RABBITMQ_ENABLED: bool = os.getenv("RABBITMQ_ENABLED", "true").lower() in (
         "true",
         "1",

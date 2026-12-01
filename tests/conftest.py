@@ -15,6 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
 from app.db.session import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import ParametroTarifa, ReglaTarifa  # noqa: E402
+from app.core.config import settings  # noqa: E402
 from app.core.redis import establecer_cliente_redis_para_tests  # noqa: E402
 from app.core.rabbitmq import limpiar_eventos_en_memoria  # noqa: E402
 
@@ -89,15 +90,40 @@ def _seed_tarifas(session) -> None:
         session.commit()
 
 
+@pytest.fixture(autouse=True)
+def _desactivar_rabbitmq_real_en_unit_tests(request):
+    """Evita demoras de conexión TCP a RabbitMQ local en tests unitarios (RNF-10)."""
+    if request.node.name == "test_degradacion_elegante_cuando_broker_no_disponible":
+        yield
+        return
+    prev = settings.RABBITMQ_ENABLED
+    settings.RABBITMQ_ENABLED = False
+    try:
+        yield
+    finally:
+        settings.RABBITMQ_ENABLED = prev
+
+
 @pytest.fixture
 def db_session():
     """Crea las tablas del modelo ORM, carga las tarifas semilla y limpia al finalizar cada test."""
     Base.metadata.create_all(bind=TEST_ENGINE)
     session = TestingSessionLocal()
     _seed_tarifas(session)
+
+    limpiar_eventos_en_memoria()
+
+    fake_redis_instance = None
+    if _FAKEREDIS_DISPONIBLE:
+        fake_redis_instance = fakeredis.FakeRedis(decode_responses=True)
+        establecer_cliente_redis_para_tests(fake_redis_instance)
+
     try:
         yield session
     finally:
+        if fake_redis_instance is not None:
+            fake_redis_instance.flushall()
+            establecer_cliente_redis_para_tests(None)
         session.close()
         Base.metadata.drop_all(bind=TEST_ENGINE)
 
@@ -109,17 +135,7 @@ def client(db_session):
         yield db_session
 
     app.dependency_overrides[get_db] = _override_get_db
-    limpiar_eventos_en_memoria()
-
-    fake_redis_instance = None
-    if _FAKEREDIS_DISPONIBLE:
-        fake_redis_instance = fakeredis.FakeRedis(decode_responses=True)
-        establecer_cliente_redis_para_tests(fake_redis_instance)
-
     try:
         yield TestClient(app)
     finally:
         app.dependency_overrides.pop(get_db, None)
-        if fake_redis_instance is not None:
-            fake_redis_instance.flushall()
-            establecer_cliente_redis_para_tests(None)
