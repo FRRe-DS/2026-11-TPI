@@ -12,6 +12,7 @@ en:
 import io
 import json
 import logging
+import sys
 import uuid
 
 from opentelemetry import metrics
@@ -30,36 +31,46 @@ from app.core.trazabilidad import (
     sanitizar_datos,
 )
 
-JWT_PRUEBA = (
+MUESTRA_JWT = (
     "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9"
     ".eyJzdWIiOiJjbGllbnRlLTk5OSIsInNjb3BlIjoicGFnb3M6d3JpdGUifQ"
-    ".firma_super_secreta_123456"
+    ".firma_ficticia_test_123456"
 )
-PAN_16 = "4532123456789012"
-PAN_16_ESPACIOS = "4532 1234 5678 9012"
-PAN_16_GUIONES = "4532-1234-5678-9012"
-PAN_13 = "4532123456789"
-PAN_15_AMEX = "3782 822463 10005"
-PAN_19 = "4532123456789012345"
-TOKEN_PASARELA_PRUEBA = "tok_pasarela_privado_987654"
-WEBHOOK_SECRET_PRUEBA = "whsec_ultrasecreto_2026"
-CBU_PRUEBA = "2850590940090418135201"
-CVU_PRUEBA = "0000003100012345678901"
-DNI_PRUEBA = "38456789"
+MUESTRA_PAN_16 = "4532123456789012"
+MUESTRA_PAN_16_ESPACIOS = "4532 1234 5678 9012"
+MUESTRA_PAN_16_GUIONES = "4532-1234-5678-9012"
+MUESTRA_PAN_13 = "4532123456789"
+MUESTRA_PAN_15_AMEX = "3782 822463 10005"
+MUESTRA_PAN_19 = "4532123456789012345"
+MUESTRA_PASARELA = "tok_pasarela_ficticio_987654"
+MUESTRA_WEBHOOK = "whsec_ficticio_test_2026"
+MUESTRA_CBU = "2850590940090418135201"
+MUESTRA_CVU = "0000003100012345678901"
+MUESTRA_DNI = "38456789"
 
 
-def _crear_logger_captura(nombre: str):
-    """Crea un logger aislado con JsonLogFormatter y FiltroCorrelacion sobre un StringIO."""
-    buffer = io.StringIO()
-    handler = logging.StreamHandler(buffer)
-    handler.setFormatter(JsonLogFormatter(service_name="m7-auditoria"))
-    handler.addFilter(FiltroCorrelacion())
-
-    test_logger = logging.getLogger(nombre)
-    test_logger.setLevel(logging.INFO)
-    test_logger.propagate = False
-    test_logger.addHandler(handler)
-    return test_logger, handler, buffer
+def _formatear_registro_json(
+    mensaje: str,
+    *args,
+    nivel: int = logging.INFO,
+    extra: dict | None = None,
+    exc_info=None,
+) -> str:
+    """Ejecuta FiltroCorrelacion + JsonLogFormatter directamente sobre un LogRecord."""
+    record = logging.LogRecord(
+        name="m7.test.privacidad",
+        level=nivel,
+        pathname=__file__,
+        lineno=1,
+        msg=mensaje,
+        args=args,
+        exc_info=exc_info,
+    )
+    if extra:
+        for clave, valor in extra.items():
+            setattr(record, clave, valor)
+    FiltroCorrelacion().filter(record)
+    return JsonLogFormatter(service_name="m7-auditoria").format(record)
 
 
 def _obtener_lector_metricas() -> InMemoryMetricReader:
@@ -88,38 +99,35 @@ def test_claves_sensibles_ampliadas_redactadas_en_logs_json():
     }
     assert claves_requeridas.issubset(CLAVES_SENSIBLES)
 
-    test_logger, handler, buffer = _crear_logger_captura("m7.test.privacidad.claves")
     tokens = establecer_contexto_correlacion(
         correlation_id="corr-priv-01",
         request_id="req-priv-01",
     )
     try:
-        test_logger.info(
+        linea = _formatear_registro_json(
             "Intento de registro de datos de pago",
             extra={
-                "token_pasarela": TOKEN_PASARELA_PRUEBA,
-                "x-webhook-secret": WEBHOOK_SECRET_PRUEBA,
-                "cbu": CBU_PRUEBA,
-                "cvu": CVU_PRUEBA,
-                "dni": DNI_PRUEBA,
+                "token_pasarela": MUESTRA_PASARELA,
+                "x-webhook-secret": MUESTRA_WEBHOOK,
+                "cbu": MUESTRA_CBU,
+                "cvu": MUESTRA_CVU,
+                "dni": MUESTRA_DNI,
                 "payload_anidado": {
-                    "X-Webhook-Secret": WEBHOOK_SECRET_PRUEBA,
-                    "CBU": CBU_PRUEBA,
-                    "CVU": CVU_PRUEBA,
-                    "DNI": DNI_PRUEBA,
-                    "token_pasarela": TOKEN_PASARELA_PRUEBA,
+                    "X-Webhook-Secret": MUESTRA_WEBHOOK,
+                    "CBU": MUESTRA_CBU,
+                    "CVU": MUESTRA_CVU,
+                    "DNI": MUESTRA_DNI,
+                    "token_pasarela": MUESTRA_PASARELA,
                     "alias": "Visa personal",
                 },
                 "lista_objetos": [
-                    {"dni": DNI_PRUEBA, "ultimos_4": "4242"},
+                    {"dni": MUESTRA_DNI, "ultimos_4": "4242"},
                 ],
             },
         )
     finally:
         limpiar_contexto_correlacion(tokens)
-        test_logger.removeHandler(handler)
 
-    linea = buffer.getvalue().strip()
     evento = json.loads(linea)
 
     for clave in ("token_pasarela", "x-webhook-secret", "cbu", "cvu", "dni"):
@@ -135,27 +143,27 @@ def test_claves_sensibles_ampliadas_redactadas_en_logs_json():
     assert evento["lista_objetos"][0]["dni"] == MARCADOR_REDACCION
     assert evento["lista_objetos"][0]["ultimos_4"] == "4242"
 
-    for secreto in (
-        TOKEN_PASARELA_PRUEBA,
-        WEBHOOK_SECRET_PRUEBA,
-        CBU_PRUEBA,
-        CVU_PRUEBA,
-        DNI_PRUEBA,
+    for muestra in (
+        MUESTRA_PASARELA,
+        MUESTRA_WEBHOOK,
+        MUESTRA_CBU,
+        MUESTRA_CVU,
+        MUESTRA_DNI,
     ):
-        assert secreto not in linea
+        assert muestra not in linea
 
 
 def test_redaccion_regex_tarjetas_y_jwt_en_texto_libre_y_excepciones():
     """Los números de tarjeta (13-19 dígitos) y JWT (eyJ...) se redactan en texto libre y tracebacks."""
     # Redacción directa de variantes de tarjeta y JWT
     for candidato in (
-        PAN_13,
-        PAN_15_AMEX,
-        PAN_16,
-        PAN_16_ESPACIOS,
-        PAN_16_GUIONES,
-        PAN_19,
-        JWT_PRUEBA,
+        MUESTRA_PAN_13,
+        MUESTRA_PAN_15_AMEX,
+        MUESTRA_PAN_16,
+        MUESTRA_PAN_16_ESPACIOS,
+        MUESTRA_PAN_16_GUIONES,
+        MUESTRA_PAN_19,
+        MUESTRA_JWT,
     ):
         texto = f"Error al procesar credencial {candidato} en solicitud"
         redactado = redactar_texto_sensible(texto)
@@ -172,37 +180,43 @@ def test_redaccion_regex_tarjetas_y_jwt_en_texto_libre_y_excepciones():
     assert redactar_texto_sensible(texto_seguro) == texto_seguro
 
     # Redacción en JsonLogFormatter (message, extra de texto libre y exception)
-    test_logger, handler, buffer = _crear_logger_captura("m7.test.privacidad.regex")
+    linea_warn = _formatear_registro_json(
+        "Rechazo pasarela tarjeta %s con header Bearer %s",
+        MUESTRA_PAN_16_ESPACIOS,
+        MUESTRA_JWT,
+        nivel=logging.WARNING,
+        extra={
+            "detalle_texto": f"PAN={MUESTRA_PAN_16_GUIONES} token={MUESTRA_JWT}",
+        },
+    )
+
     try:
-        test_logger.warning(
-            "Rechazo pasarela tarjeta %s con header Bearer %s",
-            PAN_16_ESPACIOS,
-            JWT_PRUEBA,
-            extra={
-                "detalle_texto": f"PAN={PAN_16_GUIONES} token={JWT_PRUEBA}",
-            },
+        raise RuntimeError(
+            f"Fallo enviando PAN {MUESTRA_PAN_16} con JWT {MUESTRA_JWT}"
         )
-        try:
-            raise RuntimeError(
-                f"Fallo enviando PAN {PAN_16} con JWT {JWT_PRUEBA}"
-            )
-        except RuntimeError:
-            test_logger.exception("Excepción procesando cobro %s", PAN_19)
-    finally:
-        test_logger.removeHandler(handler)
+    except RuntimeError:
+        linea_err = _formatear_registro_json(
+            "Excepción procesando cobro %s",
+            MUESTRA_PAN_19,
+            nivel=logging.ERROR,
+            exc_info=sys.exc_info(),
+        )
 
-    lineas = [ln for ln in buffer.getvalue().splitlines() if ln.strip()]
-    assert len(lineas) == 2
-
-    salida_completa = "\n".join(lineas)
-    for sensible in (PAN_16, PAN_16_ESPACIOS, PAN_16_GUIONES, PAN_19, JWT_PRUEBA):
+    salida_completa = f"{linea_warn}\n{linea_err}"
+    for sensible in (
+        MUESTRA_PAN_16,
+        MUESTRA_PAN_16_ESPACIOS,
+        MUESTRA_PAN_16_GUIONES,
+        MUESTRA_PAN_19,
+        MUESTRA_JWT,
+    ):
         assert sensible not in salida_completa
 
-    ev_warn = json.loads(lineas[0])
+    ev_warn = json.loads(linea_warn)
     assert MARCADOR_REDACCION in ev_warn["message"]
     assert MARCADOR_REDACCION in ev_warn["detalle_texto"]
 
-    ev_err = json.loads(lineas[1])
+    ev_err = json.loads(linea_err)
     assert MARCADOR_REDACCION in ev_err["message"]
     assert "exception" in ev_err
     assert MARCADOR_REDACCION in ev_err["exception"]
@@ -211,16 +225,16 @@ def test_redaccion_regex_tarjetas_y_jwt_en_texto_libre_y_excepciones():
 def test_sanitizar_datos_maneja_tuplas_y_cadenas():
     """sanitizar_datos sanitiza cadenas sueltas, tuplas y estructuras mixtas."""
     estructura = {
-        "mensajes": (f"Bearer {JWT_PRUEBA}", f"Card {PAN_16}"),
-        "nota": f"Token: {JWT_PRUEBA}",
-        "cbu": CBU_PRUEBA,
+        "mensajes": (f"Bearer {MUESTRA_JWT}", f"Card {MUESTRA_PAN_16}"),
+        "nota": f"Token: {MUESTRA_JWT}",
+        "cbu": MUESTRA_CBU,
     }
     limpio = sanitizar_datos(estructura)
     assert limpio["cbu"] == MARCADOR_REDACCION
-    assert JWT_PRUEBA not in limpio["nota"]
+    assert MUESTRA_JWT not in limpio["nota"]
     assert isinstance(limpio["mensajes"], tuple)
-    assert JWT_PRUEBA not in limpio["mensajes"][0]
-    assert PAN_16 not in limpio["mensajes"][1]
+    assert MUESTRA_JWT not in limpio["mensajes"][0]
+    assert MUESTRA_PAN_16 not in limpio["mensajes"][1]
 
 
 def test_errores_rfc9457_nunca_filtran_datos_sensibles(client):
@@ -233,12 +247,12 @@ def test_errores_rfc9457_nunca_filtran_datos_sensibles(client):
         json={
             "cliente_id": cliente_id,
             "tipo": "efectivo",
-            "token_pasarela": TOKEN_PASARELA_PRUEBA,
+            "token_pasarela": MUESTRA_PASARELA,
         },
     )
     assert r_ef.status_code == 422
     assert r_ef.headers["content-type"].startswith("application/problem+json")
-    assert TOKEN_PASARELA_PRUEBA not in r_ef.text
+    assert MUESTRA_PASARELA not in r_ef.text
 
     # 2. Error 422 por enviar PAN completo en ultimos_4 y campos prohibidos cbu/cvu/dni
     r_pan = client.post(
@@ -246,26 +260,32 @@ def test_errores_rfc9457_nunca_filtran_datos_sensibles(client):
         json={
             "cliente_id": cliente_id,
             "tipo": "tarjeta",
-            "token_pasarela": TOKEN_PASARELA_PRUEBA,
-            "ultimos_4": PAN_16,
-            "cbu": CBU_PRUEBA,
-            "cvu": CVU_PRUEBA,
-            "dni": DNI_PRUEBA,
+            "token_pasarela": MUESTRA_PASARELA,
+            "ultimos_4": MUESTRA_PAN_16,
+            "cbu": MUESTRA_CBU,
+            "cvu": MUESTRA_CVU,
+            "dni": MUESTRA_DNI,
         },
     )
     assert r_pan.status_code == 422
     assert r_pan.headers["content-type"].startswith("application/problem+json")
-    for secreto in (TOKEN_PASARELA_PRUEBA, PAN_16, CBU_PRUEBA, CVU_PRUEBA, DNI_PRUEBA):
-        assert secreto not in r_pan.text
+    for muestra in (
+        MUESTRA_PASARELA,
+        MUESTRA_PAN_16,
+        MUESTRA_CBU,
+        MUESTRA_CVU,
+        MUESTRA_DNI,
+    ):
+        assert muestra not in r_pan.text
 
     # 3. Error 401 por X-Webhook-Secret inválido
-    prev_secret = settings.WEBHOOK_PASARELA_SECRET
+    prev_valor = settings.WEBHOOK_PASARELA_SECRET
     try:
-        settings.WEBHOOK_PASARELA_SECRET = WEBHOOK_SECRET_PRUEBA
-        secreto_enviado = "whsec_enviado_incorrecto_999"
+        settings.WEBHOOK_PASARELA_SECRET = MUESTRA_WEBHOOK
+        valor_enviado = "whsec_enviado_incorrecto_999"
         r_wh = client.post(
             "/api/v1/pagos/webhooks/pasarela",
-            headers={"X-Webhook-Secret": secreto_enviado},
+            headers={"X-Webhook-Secret": valor_enviado},
             json={
                 "pago_id": str(uuid.uuid4()),
                 "estado": "aprobado",
@@ -274,10 +294,10 @@ def test_errores_rfc9457_nunca_filtran_datos_sensibles(client):
         )
         assert r_wh.status_code == 401
         assert r_wh.headers["content-type"].startswith("application/problem+json")
-        assert WEBHOOK_SECRET_PRUEBA not in r_wh.text
-        assert secreto_enviado not in r_wh.text
+        assert MUESTRA_WEBHOOK not in r_wh.text
+        assert valor_enviado not in r_wh.text
     finally:
-        settings.WEBHOOK_PASARELA_SECRET = prev_secret
+        settings.WEBHOOK_PASARELA_SECRET = prev_valor
 
     # 4. Error 401 por JWT inválido con AUTH_DISABLED=False
     prev_auth = settings.AUTH_DISABLED
@@ -285,11 +305,11 @@ def test_errores_rfc9457_nunca_filtran_datos_sensibles(client):
         settings.AUTH_DISABLED = False
         r_auth = client.get(
             "/api/v1/medios-pago",
-            headers={"Authorization": f"Bearer {JWT_PRUEBA}"},
+            headers={"Authorization": f"Bearer {MUESTRA_JWT}"},
         )
         assert r_auth.status_code == 401
         assert r_auth.headers["content-type"].startswith("application/problem+json")
-        assert JWT_PRUEBA not in r_auth.text
+        assert MUESTRA_JWT not in r_auth.text
     finally:
         settings.AUTH_DISABLED = prev_auth
 
@@ -377,13 +397,13 @@ def test_metricas_prometheus_nunca_filtran_datos_sensibles(client):
 
     r_pan = client.post(
         "/tarifas/estimar",
-        json={"tipo_vehiculo": PAN_16, "distancia_km": 4, "tiempo_min": 8},
+        json={"tipo_vehiculo": MUESTRA_PAN_16, "distancia_km": 4, "tiempo_min": 8},
     )
     assert r_pan.status_code == 400
 
     r_jwt = client.post(
         "/tarifas/estimar",
-        json={"tipo_vehiculo": JWT_PRUEBA, "distancia_km": 4, "tiempo_min": 8},
+        json={"tipo_vehiculo": MUESTRA_JWT, "distancia_km": 4, "tiempo_min": 8},
     )
     assert r_jwt.status_code == 400
 
@@ -416,14 +436,14 @@ def test_metricas_prometheus_nunca_filtran_datos_sensibles(client):
         "sub",
     }
     valores_prohibidos = (
-        PAN_16,
-        JWT_PRUEBA,
-        JWT_PRUEBA.lower(),
-        TOKEN_PASARELA_PRUEBA,
-        WEBHOOK_SECRET_PRUEBA,
-        CBU_PRUEBA,
-        CVU_PRUEBA,
-        DNI_PRUEBA,
+        MUESTRA_PAN_16,
+        MUESTRA_JWT,
+        MUESTRA_JWT.lower(),
+        MUESTRA_PASARELA,
+        MUESTRA_WEBHOOK,
+        MUESTRA_CBU,
+        MUESTRA_CVU,
+        MUESTRA_DNI,
         cliente_id,
     )
 
