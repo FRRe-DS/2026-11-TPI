@@ -374,7 +374,7 @@ function Medios({ ops, toast }: Ctx) {
         </div>
       )}
       <p className="note">Los datos completos de la tarjeta los guarda la pasarela. Esta app solo conoce los últimos 4 dígitos.</p>
-      {adding && <NuevoMedio ops={ops} onClose={() => setAdding(false)} onSaved={(m) => { setAdding(false); load(); toast(`"${m.alias || TIPO[m.tipo][0]}" quedó guardado.`) }} />}
+      {adding && <NuevoMedio ops={ops} existentes={medios ?? []} onClose={() => setAdding(false)} onSaved={(m) => { setAdding(false); load(); toast(`"${m.alias || TIPO[m.tipo][0]}" quedó guardado.`) }} />}
       {baja && (
         <Confirm
           title="¿Dar de baja este medio?"
@@ -388,12 +388,14 @@ function Medios({ ops, toast }: Ctx) {
   )
 }
 
-function NuevoMedio({ ops, onClose, onSaved }: { ops: Operaciones; onClose: () => void; onSaved: (m: PaymentMethod) => void }) {
+function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; existentes: PaymentMethod[]; onClose: () => void; onSaved: (m: PaymentMethod) => void }) {
+  const tieneEfectivo = existentes.some((m) => m.tipo === 'efectivo')
   const [tipo, setTipo] = useState<PaymentMethodType>('tarjeta')
   const [alias, setAlias] = useState('')
   const [u4, setU4] = useState('')
   const [pred, setPred] = useState(false)
-  const valid = (tipo === 'efectivo' || alias.trim()) && (tipo !== 'tarjeta' || /^\d{4}$/.test(u4))
+  const tarjetaRepetida = tipo === 'tarjeta' && /^\d{4}$/.test(u4) && existentes.some((m) => m.tipo === 'tarjeta' && m.ultimos_4 === u4)
+  const valid = (tipo === 'efectivo' ? !tieneEfectivo : alias.trim()) && (tipo !== 'tarjeta' || /^\d{4}$/.test(u4)) && !tarjetaRepetida
 
   useEffect(() => () => ops.close('medio'), [ops.close])
 
@@ -424,9 +426,10 @@ function NuevoMedio({ ops, onClose, onSaved }: { ops: Operaciones; onClose: () =
           <span className="lbl">Tipo</span>
           <div className="chips" role="group" aria-label="Tipo">
             {(Object.keys(TIPO) as PaymentMethodType[]).map((k) => (
-              <button key={k} type="button" className="chip-btn" aria-pressed={tipo === k} onClick={() => setTipo(k)}>{TIPO[k][0]}</button>
+              <button key={k} type="button" className="chip-btn" aria-pressed={tipo === k} disabled={k === 'efectivo' && tieneEfectivo} title={k === 'efectivo' && tieneEfectivo ? 'Ya tenés efectivo registrado' : undefined} onClick={() => setTipo(k)}>{TIPO[k][0]}</button>
             ))}
           </div>
+          {tieneEfectivo && <p className="note" style={{ marginTop: 8 }}>Ya tenés efectivo registrado.</p>}
         </div>
         {tipo !== 'efectivo' && (
           <div>
@@ -438,6 +441,7 @@ function NuevoMedio({ ops, onClose, onSaved }: { ops: Operaciones; onClose: () =
           <div>
             <label className="lbl" htmlFor="u4">Últimos 4 dígitos</label>
             <input className="in" id="u4" inputMode="numeric" maxLength={4} placeholder="0000" style={{ maxWidth: 150 }} autoComplete="off" value={u4} onChange={(e) => setU4(e.target.value.replace(/\D/g, ''))} />
+            {tarjetaRepetida && <p className="hint" style={{ marginTop: 8 }}>Ya tenés una tarjeta terminada en {u4}.</p>}
           </div>
         )}
         <label style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44 }}>

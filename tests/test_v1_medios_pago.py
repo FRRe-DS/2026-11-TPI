@@ -337,3 +337,41 @@ def test_claim_roles_plano_y_control_rol_operador_en_escritura(client, monkeypat
         assert r_op.status_code == 201, r_op.text
     finally:
         set_custom_key_resolver(None)
+
+
+def test_no_permite_medios_de_pago_duplicados(client):
+    """Efectivo una sola vez por cliente y no se repite la misma tarjeta (409)."""
+    cliente_id = str(uuid.uuid4())
+
+    def registrar(**datos):
+        return client.post("/api/v1/medios-pago", json={"cliente_id": cliente_id, **datos})
+
+    # Efectivo: el segundo se rechaza
+    assert registrar(tipo="efectivo", alias="Efectivo").status_code == 201
+    r_ef_2 = registrar(tipo="efectivo", alias="Otro efectivo")
+    assert r_ef_2.status_code == 409, r_ef_2.text
+    assert r_ef_2.json()["type"] == "/errores/medio-pago-duplicado"
+
+    # Tarjeta: misma terminación o mismo token se rechaza; otra tarjeta sí se acepta
+    r_t1 = registrar(tipo="tarjeta", token_pasarela="tok_visa_1", ultimos_4="4242", alias="Visa")
+    assert r_t1.status_code == 201, r_t1.text
+    r_mismos_4 = registrar(tipo="tarjeta", token_pasarela="tok_visa_2", ultimos_4="4242", alias="Visa bis")
+    assert r_mismos_4.status_code == 409, r_mismos_4.text
+    assert r_mismos_4.json()["type"] == "/errores/medio-pago-duplicado"
+    r_mismo_token = registrar(tipo="tarjeta", token_pasarela="tok_visa_1", ultimos_4="1111", alias="Visa ter")
+    assert r_mismo_token.status_code == 409, r_mismo_token.text
+    assert registrar(tipo="tarjeta", token_pasarela="tok_master_1", ultimos_4="5555", alias="Master").status_code == 201
+
+    # Otro cliente puede registrar la misma terminación y su propio efectivo
+    otro = str(uuid.uuid4())
+    assert client.post("/api/v1/medios-pago", json={"cliente_id": otro, "tipo": "efectivo", "alias": "Efectivo"}).status_code == 201
+    assert client.post(
+        "/api/v1/medios-pago",
+        json={"cliente_id": otro, "tipo": "tarjeta", "token_pasarela": "tok_visa_9", "ultimos_4": "4242", "alias": "Visa"},
+    ).status_code == 201
+
+    # Dado de baja, el medio se puede volver a registrar
+    lista = client.get(f"/api/v1/medios-pago?cliente_id={cliente_id}").json()["items"]
+    efectivo = next(m for m in lista if m["tipo"] == "efectivo")
+    assert client.delete(f"/api/v1/medios-pago/{efectivo['id']}").status_code == 204
+    assert registrar(tipo="efectivo", alias="Efectivo").status_code == 201
