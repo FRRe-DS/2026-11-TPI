@@ -2,6 +2,7 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.security import requerir_alcance
 from app.db.session import get_db
 from app.schemas.medios_pago import (
     MedioPagoCreateResponse,
@@ -30,6 +31,7 @@ router = APIRouter(prefix="/pagos", tags=["Pagos"])
     response_model=MedioPagoCreateResponse,
     operation_id="registrarMedioPago",
     summary="Registrar medio de pago",
+    dependencies=[Depends(requerir_alcance("pagos:write"))],
 )
 def registrar_medio_pago(
     datos: MedioPagoRequest, db: Session = Depends(get_db)
@@ -43,6 +45,7 @@ def registrar_medio_pago(
     response_model=List[MedioPagoResponse],
     operation_id="listarMediosPago",
     summary="Listar medios de pago de un cliente",
+    dependencies=[Depends(requerir_alcance("pagos:read"))],
 )
 def listar_medios_pago(
     cliente_id: str, db: Session = Depends(get_db)
@@ -56,6 +59,7 @@ def listar_medios_pago(
     response_model=PagoOperacionResponse,
     operation_id="autorizarPago",
     summary="Autorizar pago de un viaje",
+    dependencies=[Depends(requerir_alcance("pagos:write"))],
 )
 def autorizar_pago(
     datos: PagoAutorizarRequest, db: Session = Depends(get_db)
@@ -69,6 +73,7 @@ def autorizar_pago(
     response_model=PagoOperacionResponse,
     operation_id="capturarPago",
     summary="Capturar un pago autorizado",
+    dependencies=[Depends(requerir_alcance("pagos:write"))],
 )
 def capturar_pago(
     datos: PagoCapturarRequest, db: Session = Depends(get_db)
@@ -82,6 +87,7 @@ def capturar_pago(
     response_model=CargoCancelacionResponse,
     operation_id="cancelarPago",
     summary="Registrar cargo de cancelación",
+    dependencies=[Depends(requerir_alcance("pagos:write"))],
 )
 def cancelar_pago(
     datos: CargoCancelacionRequest, db: Session = Depends(get_db)
@@ -95,6 +101,7 @@ def cancelar_pago(
     response_model=ReintegroResponse,
     operation_id="reintegrarPago",
     summary="Registrar reintegro total o parcial",
+    dependencies=[Depends(requerir_alcance("pagos:write"))],
 )
 def reintegrar_pago(
     datos: ReintegroRequest, db: Session = Depends(get_db)
@@ -108,6 +115,7 @@ def reintegrar_pago(
     response_model=PagoResponse,
     operation_id="obtenerPagoPorViaje",
     summary="Consultar pago de un viaje",
+    dependencies=[Depends(requerir_alcance("pagos:read"))],
 )
 def obtener_pago_por_viaje(
     viaje_id: str, db: Session = Depends(get_db)
@@ -121,6 +129,7 @@ def obtener_pago_por_viaje(
     response_model=List[OperacionFinancieraResponse],
     operation_id="obtenerHistorialFinanciero",
     summary="Consultar historial financiero de un viaje",
+    dependencies=[Depends(requerir_alcance("pagos:read"))],
 )
 def historial_financiero(
     viaje_id: str, db: Session = Depends(get_db)

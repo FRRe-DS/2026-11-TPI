@@ -101,6 +101,299 @@ paths:
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/tarifas/estimaciones:
+    post:
+      tags:
+      - Tarifas
+      summary: Estimar la tarifa de un viaje
+      description: Calcula la estimación de tarifa con la regla activa (sin persistir).
+      operationId: estimarTarifaV1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstimacionNuevaV1'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstimacionV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+      security:
+      - HTTPBearer: []
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/tarifas/viajes/{viaje_id}/tarifa-final:
+    post:
+      tags:
+      - Tarifas
+      summary: Calcular y registrar la tarifa final de un viaje terminado
+      description: Calcula y registra la tarifa final única de un viaje terminado.
+      operationId: calcularTarifaFinal
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: viaje_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Viaje Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TarifaFinalNuevaV1'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TarifaFinalV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    get:
+      tags:
+      - Tarifas
+      summary: Consultar la tarifa final de un viaje
+      description: Consulta la tarifa final registrada para un viaje.
+      operationId: obtenerTarifaFinal
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: viaje_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Viaje Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TarifaFinalV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/tarifas/reglas:
+    get:
+      tags:
+      - Tarifas
+      summary: Listar las reglas de tarifa
+      description: Lista las reglas de tarifa paginadas.
+      operationId: listarReglas
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: tipo_vehiculo
+        in: query
+        required: false
+        schema:
+          title: Tipo Vehiculo
+          enum:
+          - auto
+          - moto
+          type: string
+          nullable: true
+      - name: solo_activas
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Solo Activas
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          description: Número de página, desde 0.
+          default: 0
+          title: Page
+        description: Número de página, desde 0.
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Elementos por página (máx. 100).
+          default: 20
+          title: Size
+        description: Elementos por página (máx. 100).
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaReglasV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    post:
+      tags:
+      - Tarifas
+      summary: Crear una regla de tarifa
+      description: Crea una nueva regla de tarifa.
+      operationId: crearRegla
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReglaTarifaNuevaV1'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReglaTarifaV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/tarifas/reglas/{regla_id}:
+    get:
+      tags:
+      - Tarifas
+      summary: Consultar una regla de tarifa
+      description: Consulta una regla de tarifa por ID.
+      operationId: obtenerRegla
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: regla_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Regla Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReglaTarifaV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    patch:
+      tags:
+      - Tarifas
+      summary: Modificar una regla de tarifa
+      description: Actualiza parcialmente una regla de tarifa.
+      operationId: actualizarRegla
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: regla_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Regla Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReglaTarifaCambiosV1'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReglaTarifaV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
   /pagos/medios:
     post:
       tags:
@@ -152,6 +445,10 @@ paths:
       summary: Listar medios de pago de un cliente
       description: Lista todos los medios de pago asociados a un cliente (RF-7.2).
       operationId: listarMediosPago
+      security:
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
       parameters:
       - name: cliente_id
         in: path
@@ -184,10 +481,6 @@ paths:
           $ref: '#/components/responses/ErrorInterno'
         '503':
           $ref: '#/components/responses/ServicioNoDisponible'
-      security:
-      - oauth2:
-        - pagos:read
-      - bearerAuth: []
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
@@ -387,6 +680,10 @@ paths:
       summary: Consultar pago de un viaje
       description: Obtiene el estado y datos del pago correspondiente a un viaje (RF-7.7).
       operationId: obtenerPagoPorViaje
+      security:
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
       parameters:
       - name: viaje_id
         in: path
@@ -418,10 +715,6 @@ paths:
           $ref: '#/components/responses/ErrorInterno'
         '503':
           $ref: '#/components/responses/ServicioNoDisponible'
-      security:
-      - oauth2:
-        - pagos:read
-      - bearerAuth: []
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
@@ -432,6 +725,10 @@ paths:
       summary: Consultar historial financiero de un viaje
       description: Obtiene el historial de operaciones financieras registradas para un viaje (RF-7.7).
       operationId: obtenerHistorialFinanciero
+      security:
+      - oauth2:
+        - pagos:read
+      - bearerAuth: []
       parameters:
       - name: viaje_id
         in: path
@@ -466,10 +763,430 @@ paths:
           $ref: '#/components/responses/ErrorInterno'
         '503':
           $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/pagos:
+    post:
+      tags:
+      - Pagos
+      summary: Registrar el pago de un viaje
+      description: Registra el pago de un viaje validando el monto contra su tarifa final.
+      operationId: crearPago
       security:
-      - oauth2:
-        - pagos:read
-      - bearerAuth: []
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          description: Clave única de idempotencia (1 a 255 caracteres).
+          title: Idempotency-Key
+          type: string
+          nullable: true
+        description: Clave única de idempotencia (1 a 255 caracteres).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PagoNuevoV1'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    get:
+      tags:
+      - Pagos
+      summary: Listar pagos
+      description: Lista pagos paginados con filtros opcionales.
+      operationId: listarPagos
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: viaje_id
+        in: query
+        required: false
+        schema:
+          title: Viaje Id
+          type: string
+          format: uuid
+          nullable: true
+      - name: cliente_id
+        in: query
+        required: false
+        schema:
+          title: Cliente Id
+          type: string
+          format: uuid
+          nullable: true
+      - name: beneficiario_id
+        in: query
+        required: false
+        schema:
+          title: Beneficiario Id
+          type: string
+          format: uuid
+          nullable: true
+      - name: estado
+        in: query
+        required: false
+        schema:
+          title: Estado
+          enum:
+          - pendiente
+          - aprobado
+          - rechazado
+          - reembolsado
+          - reembolsado_parcial
+          type: string
+          nullable: true
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          description: Número de página, desde 0.
+          default: 0
+          title: Page
+        description: Número de página, desde 0.
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Elementos por página (máx. 100).
+          default: 20
+          title: Size
+        description: Elementos por página (máx. 100).
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaPagosV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/pagos/webhooks/pasarela:
+    post:
+      tags:
+      - Pagos
+      summary: Recibir el resultado que informa la pasarela
+      description: Recibe el aviso de aprobación o rechazo desde la pasarela de pago.
+      operationId: webhookPasarela
+      parameters:
+      - name: X-Webhook-Secret
+        in: header
+        required: false
+        schema:
+          title: X-Webhook-Secret
+          type: string
+          nullable: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvisoPasarelaV1'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/pagos/{pago_id}:
+    get:
+      tags:
+      - Pagos
+      summary: Consultar un pago
+      description: Consulta un pago por ID.
+      operationId: obtenerPago
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: pago_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Pago Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/pagos/{pago_id}/movimientos:
+    get:
+      tags:
+      - Pagos
+      summary: Historial de un pago
+      description: Lista los movimientos auditables de un pago.
+      operationId: listarMovimientos
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: pago_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Pago Id
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          description: Número de página, desde 0.
+          default: 0
+          title: Page
+        description: Número de página, desde 0.
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Elementos por página (máx. 100).
+          default: 20
+          title: Size
+        description: Elementos por página (máx. 100).
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaMovimientosV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/cargos-cancelacion:
+    post:
+      tags:
+      - Pagos
+      summary: Registrar el cargo fijo por una cancelación
+      description: Registra el cargo fijo por cancelación con tarjeta o billetera virtual.
+      operationId: registrarCargoCancelacion
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          description: Clave única de idempotencia (1 a 255 caracteres).
+          title: Idempotency-Key
+          type: string
+          nullable: true
+        description: Clave única de idempotencia (1 a 255 caracteres).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CargoCancelacionNuevoV1'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/pagos/{pago_id}/reembolsos:
+    post:
+      tags:
+      - Pagos
+      summary: Reembolsar todo o parte de un pago
+      description: Registra un reembolso total o parcial de un pago aprobado.
+      operationId: reembolsarPago
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: pago_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Pago Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          description: Clave única de idempotencia (1 a 255 caracteres).
+          title: Idempotency-Key
+          type: string
+          nullable: true
+        description: Clave única de idempotencia (1 a 255 caracteres).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReembolsoNuevoV1'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReembolsoV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    get:
+      tags:
+      - Pagos
+      summary: Listar los reembolsos de un pago
+      description: Lista los reembolsos registrados para un pago.
+      operationId: listarReembolsos
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: pago_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Pago Id
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          description: Número de página, desde 0.
+          default: 0
+          title: Page
+        description: Número de página, desde 0.
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Elementos por página (máx. 100).
+          default: 20
+          title: Size
+        description: Elementos por página (máx. 100).
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaReembolsosV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
@@ -526,6 +1243,10 @@ paths:
       summary: Listar liquidaciones de un conductor
       description: Lista las liquidaciones registradas para un conductor ordenadas por fecha (RF-7.8).
       operationId: listarLiquidacionesConductor
+      security:
+      - oauth2:
+        - liquidaciones:read
+      - bearerAuth: []
       parameters:
       - name: conductor_id
         in: path
@@ -558,10 +1279,267 @@ paths:
           $ref: '#/components/responses/ErrorInterno'
         '503':
           $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/liquidaciones:
+    post:
+      tags:
+      - Liquidaciones
+      summary: Generar la liquidación de un beneficiario
+      description: Genera una liquidación agrupando pagos aprobados del beneficiario en el período.
+      operationId: generarLiquidacion
       security:
-      - oauth2:
-        - liquidaciones:read
-      - bearerAuth: []
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LiquidacionNuevaV1'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidacionV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    get:
+      tags:
+      - Liquidaciones
+      summary: Listar liquidaciones
+      description: Lista las liquidaciones paginadas con filtro por beneficiario o estado.
+      operationId: listarLiquidaciones
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: beneficiario_id
+        in: query
+        required: false
+        schema:
+          title: Beneficiario Id
+          type: string
+          format: uuid
+          nullable: true
+      - name: estado
+        in: query
+        required: false
+        schema:
+          title: Estado
+          enum:
+          - pendiente
+          - transferida
+          - anulada
+          type: string
+          nullable: true
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          description: Número de página, desde 0.
+          default: 0
+          title: Page
+        description: Número de página, desde 0.
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Elementos por página (máx. 100).
+          default: 20
+          title: Size
+        description: Elementos por página (máx. 100).
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaLiquidacionesV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/liquidaciones/saldos/{beneficiario_id}:
+    get:
+      tags:
+      - Liquidaciones
+      summary: Consultar el saldo de un beneficiario
+      description: Consulta el saldo pendiente de liquidar, liquidado pendiente y transferido.
+      operationId: obtenerSaldo
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: beneficiario_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Beneficiario Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaldoV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/liquidaciones/{liquidacion_id}:
+    get:
+      tags:
+      - Liquidaciones
+      summary: Consultar una liquidación
+      description: Consulta una liquidación por ID.
+      operationId: obtenerLiquidacion
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: liquidacion_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Liquidacion Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidacionV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/liquidaciones/{liquidacion_id}/transferencia:
+    post:
+      tags:
+      - Liquidaciones
+      summary: Registrar la transferencia al beneficiario
+      description: Registra la transferencia al beneficiario cambiando el estado a transferida.
+      operationId: confirmarTransferencia
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: liquidacion_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Liquidacion Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferenciaNuevaV1'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidacionV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+    parameters:
+    - $ref: '#/components/parameters/XRequestId'
+    - $ref: '#/components/parameters/XCorrelationId'
+  /api/v1/liquidaciones/{liquidacion_id}/anulacion:
+    post:
+      tags:
+      - Liquidaciones
+      summary: Anular una liquidación pendiente
+      description: Anula una liquidación pendiente y libera sus pagos asociados.
+      operationId: anularLiquidacion
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: liquidacion_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Liquidacion Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidacionV1'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-Correlation-ID:
+              $ref: '#/components/headers/XCorrelationId'
+        '422':
+          $ref: '#/components/responses/NoProcesable'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
     parameters:
     - $ref: '#/components/parameters/XRequestId'
     - $ref: '#/components/parameters/XCorrelationId'
@@ -594,6 +1572,72 @@ paths:
     - $ref: '#/components/parameters/XCorrelationId'
 components:
   schemas:
+    AvisoPasarelaV1:
+      properties:
+        referencia_externa:
+          type: string
+          minLength: 1
+          title: Referencia Externa
+        pago_id:
+          type: string
+          format: uuid
+          title: Pago Id
+        estado:
+          type: string
+          enum:
+          - aprobado
+          - rechazado
+          title: Estado
+      additionalProperties: false
+      type: object
+      required:
+      - referencia_externa
+      - pago_id
+      - estado
+      title: AvisoPasarelaV1
+      description: Notificación entrante desde la pasarela de pago (webhook).
+    CargoCancelacionNuevoV1:
+      properties:
+        viaje_id:
+          title: Viaje Id
+          type: string
+          format: uuid
+          nullable: true
+        reserva_id:
+          title: Reserva Id
+          type: string
+          format: uuid
+          nullable: true
+        cliente_id:
+          type: string
+          format: uuid
+          title: Cliente Id
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+        metodo:
+          type: string
+          enum:
+          - tarjeta
+          - billetera_virtual
+          title: Metodo
+        motivo:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Motivo
+      additionalProperties: false
+      type: object
+      required:
+      - cliente_id
+      - tipo_vehiculo
+      - metodo
+      - motivo
+      title: CargoCancelacionNuevoV1
+      description: Solicitud de cargo fijo por cancelación (no acepta efectivo).
     CargoCancelacionRequest:
       properties:
         pago_id:
@@ -659,6 +1703,83 @@ components:
       - idempotency_key
       title: CrearLiquidacionResponse
       description: Respuesta al crear (o recuperar idempotentemente) una liquidación.
+    DesgloseV1:
+      properties:
+        tarifa_base:
+          type: number
+          minimum: 0.0
+          title: Tarifa Base
+          example: 500.0
+        cargo_distancia:
+          type: number
+          minimum: 0.0
+          title: Cargo Distancia
+          example: 1230.0
+        cargo_tiempo:
+          type: number
+          minimum: 0.0
+          title: Cargo Tiempo
+          example: 900.0
+        multiplicador_demanda:
+          type: number
+          minimum: 1.0
+          title: Multiplicador Demanda
+          example: 1.0
+        total:
+          type: number
+          minimum: 0.0
+          title: Total
+          example: 2630.0
+      type: object
+      required:
+      - tarifa_base
+      - cargo_distancia
+      - cargo_tiempo
+      - multiplicador_demanda
+      - total
+      title: DesgloseV1
+      description: Desglose de cálculo de tarifa según el contrato oficial.
+    EstimacionNuevaV1:
+      properties:
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+          example: auto
+        distancia_km:
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          title: Distancia Km
+          example: 8.2
+        duracion_estimada_min:
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          title: Duracion Estimada Min
+          example: 18.0
+        fecha_hora:
+          title: Fecha Hora
+          description: Fecha y hora del viaje (reservas RF-9.1). Por ahora no altera el precio.
+          type: string
+          format: date-time
+          nullable: true
+        multiplicador_demanda:
+          type: number
+          minimum: 1.0
+          title: Multiplicador Demanda
+          default: 1.0
+          example: 1.0
+      additionalProperties: false
+      type: object
+      required:
+      - tipo_vehiculo
+      - distancia_km
+      - duracion_estimada_min
+      title: EstimacionNuevaV1
+      description: Solicitud de estimación de tarifa según el contrato oficial.
     EstimacionRequest:
       properties:
         tipo_vehiculo:
@@ -741,6 +1862,27 @@ components:
       - total
       title: EstimacionResponse
       description: Desglose y total de la tarifa estimada para un viaje.
+    EstimacionV1:
+      properties:
+        regla_id:
+          type: string
+          title: Regla Id
+          example: 550e8400-e29b-41d4-a716-446655440000
+        moneda:
+          type: string
+          enum:
+          - ARS
+          title: Moneda
+          default: ARS
+          example: ARS
+        desglose:
+          $ref: '#/components/schemas/DesgloseV1'
+      type: object
+      required:
+      - regla_id
+      - desglose
+      title: EstimacionV1
+      description: Respuesta de estimación de tarifa según el contrato oficial.
     HealthResponse:
       properties:
         status:
@@ -761,6 +1903,28 @@ components:
       - service
       title: HealthResponse
       description: Estado de salud del microservicio M7.
+    LiquidacionNuevaV1:
+      properties:
+        beneficiario_id:
+          type: string
+          format: uuid
+          title: Beneficiario Id
+        periodo_desde:
+          type: string
+          format: date
+          title: Periodo Desde
+        periodo_hasta:
+          type: string
+          format: date
+          title: Periodo Hasta
+      additionalProperties: false
+      type: object
+      required:
+      - beneficiario_id
+      - periodo_desde
+      - periodo_hasta
+      title: LiquidacionNuevaV1
+      description: Solicitud para generar la liquidación de un beneficiario por período.
     LiquidacionRequest:
       properties:
         conductor_id:
@@ -884,6 +2048,80 @@ components:
       - idempotency_key
       title: LiquidacionResponse
       description: Liquidación de haberes registrada para un conductor.
+    LiquidacionV1:
+      properties:
+        id:
+          type: string
+          title: Id
+        beneficiario_id:
+          type: string
+          title: Beneficiario Id
+        periodo_desde:
+          type: string
+          format: date
+          title: Periodo Desde
+        periodo_hasta:
+          type: string
+          format: date
+          title: Periodo Hasta
+        pago_ids:
+          items:
+            type: string
+          type: array
+          title: Pago Ids
+        monto_bruto:
+          type: number
+          title: Monto Bruto
+        comision_plataforma:
+          type: number
+          title: Comision Plataforma
+        cobrado_en_efectivo:
+          type: number
+          title: Cobrado En Efectivo
+        monto_neto:
+          type: number
+          title: Monto Neto
+        moneda:
+          type: string
+          enum:
+          - ARS
+          title: Moneda
+          default: ARS
+        estado:
+          type: string
+          enum:
+          - pendiente
+          - transferida
+          - anulada
+          title: Estado
+        referencia_transferencia:
+          title: Referencia Transferencia
+          type: string
+          nullable: true
+        creada_en:
+          type: string
+          format: date-time
+          title: Creada En
+        actualizada_en:
+          type: string
+          format: date-time
+          title: Actualizada En
+      type: object
+      required:
+      - id
+      - beneficiario_id
+      - periodo_desde
+      - periodo_hasta
+      - pago_ids
+      - monto_bruto
+      - comision_plataforma
+      - cobrado_en_efectivo
+      - monto_neto
+      - estado
+      - creada_en
+      - actualizada_en
+      title: LiquidacionV1
+      description: Representación oficial de una liquidación.
     MedioPagoCreateResponse:
       properties:
         id:
@@ -1006,6 +2244,46 @@ components:
       - predeterminado
       title: MedioPagoResponse
       description: Representación completa de un medio de pago almacenado.
+    MovimientoV1:
+      properties:
+        id:
+          type: string
+          title: Id
+        pago_id:
+          type: string
+          title: Pago Id
+        tipo:
+          type: string
+          enum:
+          - registro
+          - aprobacion
+          - rechazo
+          - reembolso
+          title: Tipo
+        monto:
+          type: number
+          title: Monto
+        fecha:
+          type: string
+          format: date-time
+          title: Fecha
+        actor:
+          type: string
+          title: Actor
+        detalle:
+          title: Detalle
+          type: string
+          nullable: true
+      type: object
+      required:
+      - id
+      - pago_id
+      - tipo
+      - monto
+      - fecha
+      - actor
+      title: MovimientoV1
+      description: Movimiento auditable de un pago.
     OperacionFinancieraResponse:
       properties:
         id:
@@ -1062,6 +2340,146 @@ components:
       - detalle
       title: OperacionFinancieraResponse
       description: Registro auditable de una operación financiera sobre un pago (RF-7.7).
+    PaginaLiquidacionesV1:
+      properties:
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total_elementos:
+          type: integer
+          title: Total Elementos
+        total_paginas:
+          type: integer
+          title: Total Paginas
+        items:
+          items:
+            $ref: '#/components/schemas/LiquidacionV1'
+          type: array
+          title: Items
+      type: object
+      required:
+      - page
+      - size
+      - total_elementos
+      - total_paginas
+      - items
+      title: PaginaLiquidacionesV1
+      description: Página de liquidaciones.
+    PaginaMovimientosV1:
+      properties:
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total_elementos:
+          type: integer
+          title: Total Elementos
+        total_paginas:
+          type: integer
+          title: Total Paginas
+        items:
+          items:
+            $ref: '#/components/schemas/MovimientoV1'
+          type: array
+          title: Items
+      type: object
+      required:
+      - page
+      - size
+      - total_elementos
+      - total_paginas
+      - items
+      title: PaginaMovimientosV1
+      description: Página de movimientos de un pago.
+    PaginaPagosV1:
+      properties:
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total_elementos:
+          type: integer
+          title: Total Elementos
+        total_paginas:
+          type: integer
+          title: Total Paginas
+        items:
+          items:
+            $ref: '#/components/schemas/PagoV1'
+          type: array
+          title: Items
+      type: object
+      required:
+      - page
+      - size
+      - total_elementos
+      - total_paginas
+      - items
+      title: PaginaPagosV1
+      description: Página de pagos.
+    PaginaReembolsosV1:
+      properties:
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total_elementos:
+          type: integer
+          title: Total Elementos
+        total_paginas:
+          type: integer
+          title: Total Paginas
+        items:
+          items:
+            $ref: '#/components/schemas/ReembolsoV1'
+          type: array
+          title: Items
+      type: object
+      required:
+      - page
+      - size
+      - total_elementos
+      - total_paginas
+      - items
+      title: PaginaReembolsosV1
+      description: Página de reembolsos de un pago.
+    PaginaReglasV1:
+      properties:
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        total_elementos:
+          type: integer
+          title: Total Elementos
+        total_paginas:
+          type: integer
+          title: Total Paginas
+        items:
+          items:
+            $ref: '#/components/schemas/ReglaTarifaV1'
+          type: array
+          title: Items
+      type: object
+      required:
+      - page
+      - size
+      - total_elementos
+      - total_paginas
+      - items
+      title: PaginaReglasV1
+      description: Página de reglas de tarifa.
     PagoAutorizarRequest:
       properties:
         viaje_id:
@@ -1142,6 +2560,48 @@ components:
       - idempotency_key
       title: PagoCapturarRequest
       description: Solicitud de captura de un pago previamente autorizado (RF-7.3, RF-7.6).
+    PagoNuevoV1:
+      properties:
+        viaje_id:
+          type: string
+          format: uuid
+          title: Viaje Id
+        reserva_id:
+          title: Reserva Id
+          type: string
+          format: uuid
+          nullable: true
+        cliente_id:
+          type: string
+          format: uuid
+          title: Cliente Id
+        beneficiario_id:
+          type: string
+          format: uuid
+          title: Beneficiario Id
+        monto:
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          title: Monto
+          example: 3000.0
+        metodo:
+          type: string
+          enum:
+          - tarjeta
+          - efectivo
+          - billetera_virtual
+          title: Metodo
+      additionalProperties: false
+      type: object
+      required:
+      - viaje_id
+      - cliente_id
+      - beneficiario_id
+      - monto
+      - metodo
+      title: PagoNuevoV1
+      description: Solicitud de registro de pago de un viaje según el contrato oficial.
     PagoOperacionResponse:
       properties:
         mensaje:
@@ -1245,6 +2705,85 @@ components:
       - estado
       title: PagoResponse
       description: Estado actual y atributos financieros de un pago.
+    PagoV1:
+      properties:
+        id:
+          type: string
+          title: Id
+        concepto:
+          type: string
+          enum:
+          - viaje
+          - cargo_cancelacion
+          title: Concepto
+        viaje_id:
+          title: Viaje Id
+          type: string
+          nullable: true
+        reserva_id:
+          title: Reserva Id
+          type: string
+          nullable: true
+        cliente_id:
+          type: string
+          title: Cliente Id
+        beneficiario_id:
+          title: Beneficiario Id
+          type: string
+          nullable: true
+        monto:
+          type: number
+          title: Monto
+        monto_reembolsado:
+          type: number
+          title: Monto Reembolsado
+        moneda:
+          type: string
+          enum:
+          - ARS
+          title: Moneda
+          default: ARS
+        metodo:
+          type: string
+          enum:
+          - tarjeta
+          - efectivo
+          - billetera_virtual
+          title: Metodo
+        estado:
+          type: string
+          enum:
+          - pendiente
+          - aprobado
+          - rechazado
+          - reembolsado
+          - reembolsado_parcial
+          title: Estado
+        referencia_externa:
+          title: Referencia Externa
+          type: string
+          nullable: true
+        creado_en:
+          type: string
+          format: date-time
+          title: Creado En
+        actualizado_en:
+          type: string
+          format: date-time
+          title: Actualizado En
+      type: object
+      required:
+      - id
+      - concepto
+      - cliente_id
+      - monto
+      - monto_reembolsado
+      - metodo
+      - estado
+      - creado_en
+      - actualizado_en
+      title: PagoV1
+      description: Representación oficial de un pago o cargo por cancelación.
     ParametroTarifaResponse:
       properties:
         tipo_vehiculo:
@@ -1302,6 +2841,177 @@ components:
       - comision_pct
       title: ParametroTarifaResponse
       description: Parámetros vigentes de tarificación por tipo de vehículo.
+    ReembolsoNuevoV1:
+      properties:
+        monto:
+          title: Monto
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          nullable: true
+        motivo:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Motivo
+      additionalProperties: false
+      type: object
+      required:
+      - motivo
+      title: ReembolsoNuevoV1
+      description: Solicitud de reembolso total o parcial.
+    ReembolsoV1:
+      properties:
+        id:
+          type: string
+          title: Id
+        pago_id:
+          type: string
+          title: Pago Id
+        monto:
+          type: number
+          title: Monto
+        motivo:
+          type: string
+          title: Motivo
+        creado_en:
+          type: string
+          format: date-time
+          title: Creado En
+      type: object
+      required:
+      - id
+      - pago_id
+      - monto
+      - motivo
+      - creado_en
+      title: ReembolsoV1
+      description: Representación de un reembolso registrado.
+    ReglaTarifaCambiosV1:
+      properties:
+        tarifa_base:
+          title: Tarifa Base
+          type: number
+          minimum: 0.0
+          nullable: true
+        precio_por_km:
+          title: Precio Por Km
+          type: number
+          minimum: 0.0
+          nullable: true
+        precio_por_minuto:
+          title: Precio Por Minuto
+          type: number
+          minimum: 0.0
+          nullable: true
+        tarifa_minima:
+          title: Tarifa Minima
+          type: number
+          minimum: 0.0
+          nullable: true
+        cargo_cancelacion:
+          title: Cargo Cancelacion
+          type: number
+          minimum: 0.0
+          nullable: true
+        activa:
+          title: Activa
+          type: boolean
+          nullable: true
+      additionalProperties: false
+      type: object
+      title: ReglaTarifaCambiosV1
+      description: Campos modificables en PATCH de una regla de tarifa (mínimo 1 campo).
+    ReglaTarifaNuevaV1:
+      properties:
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+          example: auto
+        tarifa_base:
+          type: number
+          minimum: 0.0
+          title: Tarifa Base
+          example: 500.0
+        precio_por_km:
+          type: number
+          minimum: 0.0
+          title: Precio Por Km
+          example: 150.0
+        precio_por_minuto:
+          type: number
+          minimum: 0.0
+          title: Precio Por Minuto
+          example: 50.0
+        tarifa_minima:
+          type: number
+          minimum: 0.0
+          title: Tarifa Minima
+          example: 800.0
+        cargo_cancelacion:
+          type: number
+          minimum: 0.0
+          title: Cargo Cancelacion
+          default: 0.0
+          example: 400.0
+        activa:
+          type: boolean
+          title: Activa
+          default: true
+      additionalProperties: false
+      type: object
+      required:
+      - tipo_vehiculo
+      - tarifa_base
+      - precio_por_km
+      - precio_por_minuto
+      - tarifa_minima
+      title: ReglaTarifaNuevaV1
+      description: Datos para crear una nueva regla de tarifa.
+    ReglaTarifaV1:
+      properties:
+        id:
+          type: string
+          title: Id
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+        tarifa_base:
+          type: number
+          title: Tarifa Base
+        precio_por_km:
+          type: number
+          title: Precio Por Km
+        precio_por_minuto:
+          type: number
+          title: Precio Por Minuto
+        tarifa_minima:
+          type: number
+          title: Tarifa Minima
+        cargo_cancelacion:
+          type: number
+          title: Cargo Cancelacion
+        activa:
+          type: boolean
+          title: Activa
+      type: object
+      required:
+      - id
+      - tipo_vehiculo
+      - tarifa_base
+      - precio_por_km
+      - precio_por_minuto
+      - tarifa_minima
+      - cargo_cancelacion
+      - activa
+      title: ReglaTarifaV1
+      description: Representación de una regla de tarifa.
     ReintegroRequest:
       properties:
         pago_id:
@@ -1355,6 +3065,110 @@ components:
       - idempotency_key
       title: ReintegroResponse
       description: Respuesta al registrar un reintegro total o parcial.
+    SaldoV1:
+      properties:
+        beneficiario_id:
+          type: string
+          title: Beneficiario Id
+        saldo_pendiente_liquidar:
+          type: number
+          title: Saldo Pendiente Liquidar
+        liquidado_pendiente_transferir:
+          type: number
+          title: Liquidado Pendiente Transferir
+        total_transferido:
+          type: number
+          title: Total Transferido
+        moneda:
+          type: string
+          enum:
+          - ARS
+          title: Moneda
+          default: ARS
+      type: object
+      required:
+      - beneficiario_id
+      - saldo_pendiente_liquidar
+      - liquidado_pendiente_transferir
+      - total_transferido
+      title: SaldoV1
+      description: Saldo acumulado y pendiente de un beneficiario.
+    TarifaFinalNuevaV1:
+      properties:
+        tipo_vehiculo:
+          type: string
+          enum:
+          - auto
+          - moto
+          title: Tipo Vehiculo
+          example: auto
+        distancia_real_km:
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          title: Distancia Real Km
+          example: 10.5
+        duracion_real_min:
+          type: number
+          minimum: 0.0
+          exclusiveMinimum: true
+          title: Duracion Real Min
+          example: 22.0
+        multiplicador_demanda:
+          type: number
+          minimum: 1.0
+          title: Multiplicador Demanda
+          default: 1.0
+          example: 1.0
+      additionalProperties: false
+      type: object
+      required:
+      - tipo_vehiculo
+      - distancia_real_km
+      - duracion_real_min
+      title: TarifaFinalNuevaV1
+      description: Solicitud de cálculo y registro de tarifa final de un viaje.
+    TarifaFinalV1:
+      properties:
+        viaje_id:
+          type: string
+          title: Viaje Id
+        regla_id:
+          type: string
+          title: Regla Id
+        moneda:
+          type: string
+          enum:
+          - ARS
+          title: Moneda
+          default: ARS
+        desglose:
+          $ref: '#/components/schemas/DesgloseV1'
+        calculada_en:
+          type: string
+          format: date-time
+          title: Calculada En
+      type: object
+      required:
+      - viaje_id
+      - regla_id
+      - desglose
+      - calculada_en
+      title: TarifaFinalV1
+      description: Tarifa final registrada para un viaje.
+    TransferenciaNuevaV1:
+      properties:
+        referencia_transferencia:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Referencia Transferencia
+      additionalProperties: false
+      type: object
+      required:
+      - referencia_transferencia
+      title: TransferenciaNuevaV1
+      description: Datos para confirmar la transferencia de una liquidación.
     Problema:
       description: Esquema estándar de error según RFC 9457 (Problem Details) acordado por el consorcio.
       properties:
