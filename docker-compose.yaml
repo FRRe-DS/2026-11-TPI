@@ -6,6 +6,7 @@ services:
     environment:
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: ${KC_PASSWORD:?Falta definir KC_PASSWORD en el archivo .env}
+      M7_CLIENT_SECRET: ${M7_CLIENT_SECRET:-m7-dev-secret}
     ports:
       - "8080:8080"
     volumes:
@@ -102,7 +103,10 @@ services:
       DATABASE_URL: mysql+pymysql://${MYSQL_USER:-m7}:${MYSQL_PASSWORD:-admin}@db:3306/${MYSQL_DATABASE:-m7}
       KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
       KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/token
       KEYCLOAK_ISSUER: http://localhost:8080/realms/ds-2026-realm,http://keycloak:8080/realms/ds-2026-realm
+      M7_CLIENT_ID: ${M7_CLIENT_ID:-m7-tarifas}
+      M7_CLIENT_SECRET: ${M7_CLIENT_SECRET:-m7-dev-secret}
       AUTH_DISABLED: ${AUTH_DISABLED:-true}
       WEBHOOK_PASARELA_SECRET: ${WEBHOOK_PASARELA_SECRET:-}
       REDIS_HOST: redis
@@ -120,11 +124,13 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-transporte.eventos}
       RABBITMQ_M6_EXCHANGE: ${RABBITMQ_M6_EXCHANGE:-m6.events}
       RABBITMQ_M6_QUEUE: ${RABBITMQ_M6_QUEUE:-m7.trips}
-      RABBITMQ_M6_ROUTING_KEYS: ${RABBITMQ_M6_ROUTING_KEYS:-trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado}
+      RABBITMQ_M6_ROUTING_KEYS: ${RABBITMQ_M6_ROUTING_KEYS:-trip.created,trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado}
+      CARGO_CANCELACION_GRACIA_SEGUNDOS: ${CARGO_CANCELACION_GRACIA_SEGUNDOS:-300}
       RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-true}
       PASARELA_PAGO_URL: ${PASARELA_PAGO_URL:-}
       M4_UBICACION_URL: ${M4_UBICACION_URL:-}
       M6_VIAJES_URL: ${M6_VIAJES_URL:-}
+      M8_NOTIFICACIONES_URL: ${M8_NOTIFICACIONES_URL:-}
       M9_RESERVAS_URL: ${M9_RESERVAS_URL:-}
       HTTP_TIMEOUT_SEGUNDOS: ${HTTP_TIMEOUT_SEGUNDOS:-2.0}
       HTTP_MAX_REINTENTOS: ${HTTP_MAX_REINTENTOS:-3}
@@ -139,6 +145,11 @@ services:
       OTEL_METRICS_EXPORTER: otlp
       OTEL_LOGS_EXPORTER: otlp
       OTEL_METRIC_EXPORT_INTERVAL: "5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     depends_on:
       db:
         condition: service_healthy
@@ -150,6 +161,53 @@ services:
         condition: service_started
       observabilidad:
         condition: service_started
+
+  # Consumidor asíncrono de eventos de viajes M6/M9 (crea cola m7.trips y la enlaza a m6.events - RNF-10 / RNF-07)
+  consumidor_m6:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: m7_consumidor_m6
+    restart: unless-stopped
+    command: ["python", "-m", "app.core.rabbitmq_consumer"]
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-m7}
+      MYSQL_USER: ${MYSQL_USER:-m7}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-admin}
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-m7}:${MYSQL_PASSWORD:-admin}@db:3306/${MYSQL_DATABASE:-m7}
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/token
+      M7_CLIENT_ID: ${M7_CLIENT_ID:-m7-tarifas}
+      M7_CLIENT_SECRET: ${M7_CLIENT_SECRET:-m7-dev-secret}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_VHOST: /
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-transporte.eventos}
+      RABBITMQ_M6_EXCHANGE: ${RABBITMQ_M6_EXCHANGE:-m6.events}
+      RABBITMQ_M6_QUEUE: ${RABBITMQ_M6_QUEUE:-m7.trips}
+      RABBITMQ_M6_ROUTING_KEYS: ${RABBITMQ_M6_ROUTING_KEYS:-trip.created,trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado}
+      CARGO_CANCELACION_GRACIA_SEGUNDOS: ${CARGO_CANCELACION_GRACIA_SEGUNDOS:-300}
+      RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-true}
+      PASARELA_PAGO_URL: ${PASARELA_PAGO_URL:-}
+      M6_VIAJES_URL: ${M6_VIAJES_URL:-}
+      M9_RESERVAS_URL: ${M9_RESERVAS_URL:-}
+      OTEL_SERVICE_NAME: m7-consumidor-m6
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
   # Test de stress (solo corre con: docker compose run --rm k6)
   k6:

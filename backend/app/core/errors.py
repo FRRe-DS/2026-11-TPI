@@ -21,7 +21,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.resiliencia import DependenciaNoDisponibleError
-from app.core.trazabilidad import normalizar_o_generar_correlation_id
+from app.core.trazabilidad import (
+    CLAVES_SENSIBLES,
+    MARCADOR_REDACCION,
+    normalizar_o_generar_correlation_id,
+    sanitizar_datos,
+)
 
 MEDIA_TYPE_PROBLEM = "application/problem+json"
 X_REQUEST_ID_REGEX = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
@@ -137,9 +142,10 @@ def crear_respuesta_problema(
         "instance": request.url.path,
     }
     if detail is not None:
-        contenido["detail"] = jsonable_encoder(
+        encoded_detail = jsonable_encoder(
             detail, custom_encoder={Exception: str}
         )
+        contenido["detail"] = sanitizar_datos(encoded_detail)
 
     return JSONResponse(
         status_code=status,
@@ -166,6 +172,25 @@ async def starlette_http_exception_handler(
     )
 
 
+def _sanitizar_errores_validacion(errores: List[Any]) -> List[Any]:
+    """Sanitiza errores de Pydantic evitando exponer valores de campos sensibles en `input`."""
+    sanitizados: List[Any] = []
+    for err in errores:
+        if not isinstance(err, dict):
+            sanitizados.append(sanitizar_datos(err))
+            continue
+        copia = dict(err)
+        loc = copia.get("loc") or ()
+        clave_campo = str(loc[-1]).strip().lower() if loc else ""
+        if "input" in copia:
+            if clave_campo in CLAVES_SENSIBLES:
+                copia["input"] = MARCADOR_REDACCION
+            else:
+                copia["input"] = sanitizar_datos(copia["input"])
+        sanitizados.append(sanitizar_datos(copia))
+    return sanitizados
+
+
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
@@ -174,7 +199,7 @@ async def validation_exception_handler(
         request=request,
         status=422,
         title=TITULOS_HTTP[422],
-        detail=exc.errors(),
+        detail=_sanitizar_errores_validacion(list(exc.errors())),
         tipo="/errores/no-procesable",
     )
 

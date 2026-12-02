@@ -91,8 +91,24 @@ La documentación interactiva estará disponible en:
 
 ### 5. Ejecutar Pruebas Automatizadas
 
+**Pruebas unitarias y de integración rápida (en memoria):**
 ```bash
-pytest
+pytest --ignore=tests/e2e
+```
+
+**Pruebas End-to-End Distribuidas del Consorcio (RNF-07):**
+Levanta MySQL 8.0, Redis, RabbitMQ, Keycloak (`AUTH_DISABLED=false`), el worker `m7_consumer` y los contenedores pares del consorcio (`M4`, `M6`, `M8`, `M9`):
+```bash
+docker compose --profile consorcio -f docker-compose.yaml -f docker-compose.e2e.yml up -d --build --wait
+E2E_BASE_URL=http://localhost:8000 \
+E2E_KEYCLOAK_URL=http://localhost:8080 \
+E2E_M4_URL=http://localhost:8004 \
+E2E_M6_URL=http://localhost:8006 \
+E2E_M8_URL=http://localhost:8008 \
+E2E_M9_URL=http://localhost:8009 \
+E2E_REDIS_HOST=localhost \
+WEBHOOK_PASARELA_SECRET=e2e-webhook-secret \
+pytest -v tests/e2e
 ```
 
 ### 6. Ejecutar el cliente web responsive (RNF-15)
@@ -135,14 +151,18 @@ npx --yes @apidevtools/swagger-cli validate docs/openapi.yml
 El contrato de comunicación asíncrona de M7 se encuentra documentado en [docs/catalogo-eventos.md](docs/catalogo-eventos.md), detallando:
 *   Formato estándar de mensajes (*Envelope* JSON en `snake_case` con `event_id`, `correlation_id` e `idempotency_key`).
 *   Eventos emitidos por M7 hacia otros módulos (`pago.autorizado`, `pago.capturado`, `pago.fallido`, `cargo_cancelacion.registrado`, `pago.reintegrado` y `liquidacion.generada`).
-*   Consumidor adaptable para eventos de M6/M9 en `backend/app/core/rabbitmq_consumer.py` (`python -m app.core.rabbitmq_consumer`), configurable por entorno (`RABBITMQ_M6_EXCHANGE`, `RABBITMQ_M6_QUEUE`, `RABBITMQ_M6_ROUTING_KEYS`), con deduplicación por `event_id` y soporte dual para `viaje.finalizado`/`viaje.cancelado` y `TripCompleted`/`TripCancelled` (`durationSeconds`).
+*   Consumidor adaptable para eventos de M6/M9 en `backend/app/core/rabbitmq_consumer.py` (servicio `consumidor_m6` en `docker-compose.yaml` o `python -m app.core.rabbitmq_consumer`), que declara la cola duradera `m7.trips` enlazada a `m6.events` (`RABBITMQ_M6_EXCHANGE`, `RABBITMQ_M6_ROUTING_KEYS`), soporta el formato real de M6 (`tripId` en raíz, `TripCreated`, `TripCompleted` con `closure.durationSeconds / 60` y `TripCancelled` con regla RF-7.4 en M7) y deduplica por `eventId` (RNF-09).
 
 ## 🧪 Pruebas E2E y Carga del Contrato Oficial (`/api/v1/...`)
 
 *   **E2E contra MySQL real en Docker:** `tests/e2e/test_flujo_v1_e2e.py` (recorre estimación, tarifa final, pago + idempotencia + webhook `X-Webhook-Secret`, reembolso, cargo por cancelación, liquidación, transferencia y saldo).
-*   **Prueba de carga K6 para contrato oficial:**
+*   **Prueba de carga K6 para contrato oficial (RNF-16):** ver metodología, umbrales y resultados en [docs/pruebas-carga-k6.md](docs/pruebas-carga-k6.md).
     ```bash
-    docker compose --profile carga run --rm k6 run -o opentelemetry /scripts/carga-v1.js
+    # Escenario lectura (/api/v1/tarifas/estimaciones + /api/v1/tarifas/reglas)
+    docker compose --profile carga run --rm -e VUS=50 -e NIVEL=A-base-v1 k6 run /scripts/carga-v1.js
+
+    # Recorrido crítico lectura + escritura (estimación + reglas + tarifa final + pago idempotente)
+    docker compose --profile carga run --rm -e VUS=25 -e NIVEL=A-critico-v1 -e INCLUIR_ESCRITURA=true k6 run /scripts/carga-v1.js
     ```
 
 ## 🛡️ Resiliencia Activa (RNF-13)

@@ -1,0 +1,210 @@
+# Override para Pruebas End-to-End Distribuidas (RNF-07)
+# Uso con el stack completo del consorcio (Keycloak + MySQL + Redis + RabbitMQ + Consumer + M4 + M6 + M8 + M9):
+#   docker compose --profile consorcio -f docker-compose.yaml -f docker-compose.e2e.yml up -d --build --wait
+# Si se definen M4_IMAGE, M6_IMAGE, M8_IMAGE o M9_IMAGE apuntando a ghcr.io/..., utiliza esas imágenes;
+# por defecto construye los contenedores pares compatibles con los contratos del consorcio.
+
+services:
+  keycloak:
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "exec 3<>/dev/tcp/127.0.0.1/8080 && echo -e 'GET /realms/ds-2026-realm/protocol/openid-connect/certs HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'keys' <&3",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 25
+
+  api:
+    environment:
+      AUTH_DISABLED: ${E2E_AUTH_DISABLED:-false}
+      WEBHOOK_PASARELA_SECRET: ${E2E_WEBHOOK_SECRET:-e2e-webhook-secret}
+      M7_CLIENT_ID: ${E2E_M7_CLIENT_ID:-m7-tarifas}
+      M7_CLIENT_SECRET: ${E2E_M7_CLIENT_SECRET:-m7-dev-secret}
+      M4_UBICACION_URL: ${M4_UBICACION_URL:-http://m4_ubicacion:8004}
+      M6_VIAJES_URL: ${M6_VIAJES_URL:-http://m6_viajes:8006}
+      M8_NOTIFICACIONES_URL: ${M8_NOTIFICACIONES_URL:-http://m8_notificaciones:8008}
+      M9_RESERVAS_URL: ${M9_RESERVAS_URL:-http://m9_reservas:8009}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observabilidad:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_EXPORTER_OTLP_HEADERS: ""
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  consumidor_m6:
+    environment:
+      M7_CLIENT_ID: ${E2E_M7_CLIENT_ID:-m7-tarifas}
+      M7_CLIENT_SECRET: ${E2E_M7_CLIENT_SECRET:-m7-dev-secret}
+      KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+      KEYCLOAK_ISSUER: http://localhost:8080/realms/ds-2026-realm,http://keycloak:8080/realms/ds-2026-realm
+      M6_VIAJES_URL: ${M6_VIAJES_URL:-http://m6_viajes:8006}
+      M9_RESERVAS_URL: ${M9_RESERVAS_URL:-http://m9_reservas:8009}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  # ----------------------------------------------------------------------------
+  # Contenedores del Consorcio (M4, M6, M8, M9) - RNF-07
+  # ----------------------------------------------------------------------------
+  m4_ubicacion:
+    image: ${M4_IMAGE:-m7-consorcio-peer:local}
+    build:
+      context: .
+      dockerfile: tests/e2e/Dockerfile.consorcio
+    pull_policy: missing
+    container_name: m4_ubicacion
+    profiles: ["consorcio"]
+    ports:
+      - "${M4_PORT:-8004}:8004"
+    environment:
+      MODULO_ROL: m4
+      PORT: 8004
+      AUTH_DISABLED: ${E2E_AUTH_DISABLED:-false}
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_ISSUER: http://localhost:8080/realms/ds-2026-realm,http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  m6_viajes:
+    image: ${M6_IMAGE:-m7-consorcio-peer:local}
+    build:
+      context: .
+      dockerfile: tests/e2e/Dockerfile.consorcio
+    pull_policy: missing
+    container_name: m6_viajes
+    profiles: ["consorcio"]
+    ports:
+      - "${M6_PORT:-8006}:8006"
+    environment:
+      MODULO_ROL: m6
+      PORT: 8006
+      AUTH_DISABLED: ${E2E_AUTH_DISABLED:-false}
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_ISSUER: http://localhost:8080/realms/ds-2026-realm,http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_EXCHANGE: ${RABBITMQ_M6_EXCHANGE:-m6.events}
+      M4_UBICACION_URL: http://m4_ubicacion:8004
+      M7_TARIFAS_URL: http://api:8000
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8006/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  m8_notificaciones:
+    image: ${M8_IMAGE:-m7-consorcio-peer:local}
+    build:
+      context: .
+      dockerfile: tests/e2e/Dockerfile.consorcio
+    pull_policy: missing
+    container_name: m8_notificaciones
+    profiles: ["consorcio"]
+    ports:
+      - "${M8_PORT:-8008}:8008"
+    environment:
+      MODULO_ROL: m8
+      PORT: 8008
+      AUTH_DISABLED: ${E2E_AUTH_DISABLED:-false}
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_ISSUER: http://localhost:8080/realms/ds-2026-realm,http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_M7_EXCHANGE: ${RABBITMQ_EXCHANGE:-transporte.eventos}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8008/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  m9_reservas:
+    image: ${M9_IMAGE:-m7-consorcio-peer:local}
+    build:
+      context: .
+      dockerfile: tests/e2e/Dockerfile.consorcio
+    pull_policy: missing
+    container_name: m9_reservas
+    profiles: ["consorcio"]
+    ports:
+      - "${M9_PORT:-8009}:8009"
+    environment:
+      MODULO_ROL: m9
+      PORT: 8009
+      AUTH_DISABLED: ${E2E_AUTH_DISABLED:-false}
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_ISSUER: http://localhost:8080/realms/ds-2026-realm,http://keycloak:8080/realms/ds-2026-realm
+      KEYCLOAK_CERTS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      M4_UBICACION_URL: http://m4_ubicacion:8004
+      M6_VIAJES_URL: http://m6_viajes:8006
+      M7_TARIFAS_URL: http://api:8000
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8009/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
