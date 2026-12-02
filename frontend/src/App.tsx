@@ -1,6 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
+  confirmTransfer,
+  createSettlement,
   estimateFare,
+  getActiveRules,
   getBalance,
   getPaymentMethods,
   getPayments,
@@ -8,812 +11,903 @@ import {
   registerPaymentMethod,
   removePaymentMethod,
   updatePaymentMethod,
+  voidSettlement,
   type Balance,
   type FareEstimate,
+  type FareRule,
   type Payment,
   type PaymentMethod,
   type PaymentMethodType,
   type Settlement,
 } from './api'
-import { useActionRunner, type ActionFeedback } from './useActionRunner'
+import { setServerMode, useOperaciones, type Operaciones, type ServerMode } from './operaciones'
 import './App.css'
 
-type SectionId = 'fare' | 'methods' | 'payments' | 'driver'
+/* ---------- datos fijos de la demo ---------- */
 
-const navigation: { id: SectionId; number: string; label: string; caption: string }[] = [
-  { id: 'fare', number: '01', label: 'Tarifa', caption: 'Estimar un viaje' },
-  { id: 'methods', number: '02', label: 'Medios de pago', caption: 'Administrar métodos' },
-  { id: 'payments', number: '03', label: 'Pagos', caption: 'Ver movimientos' },
-  { id: 'driver', number: '04', label: 'Conductor / Operador', caption: 'Saldo y liquidaciones' },
+type Role = 'cliente' | 'conductor' | 'operador'
+type View = 'estimar' | 'medios' | 'pagos' | 'saldo' | 'liqs'
+type IconName = keyof typeof ICONS
+
+// Identidades de demostración: cliente y conductor1 son los usuarios cliente-e2e y
+// conductor-e2e de realm-config/ds-2026-realm.json. En producción salen del token de Keycloak.
+const CLIENTE_ID = '11111111-1111-4111-8111-111111111111'
+const CONDS: { id: string; name: string }[] = [
+  { id: '22222222-2222-4222-8222-222222222222', name: 'conductor1 · Juan Pérez' },
+  { id: '44444444-4444-4444-8444-444444444444', name: 'conductor2 · Ana Gómez' },
 ]
+const ROLES: [Role, string, string][] = [
+  ['cliente', 'cliente1', 'Cliente'],
+  ['conductor', 'conductor1', 'Conductor'],
+  ['operador', 'operador1', 'Operador'],
+]
+const MODES: [ServerMode, string, string, IconName, string, string][] = [
+  ['normal', 'Normal', 'Todo responde bien', 'check', 'var(--accSoft)', 'var(--acc)'],
+  ['rechazo', 'Rechazo', 'Regla de negocio, 4xx', 'alert', 'var(--warnBg)', 'var(--warn)'],
+  ['falla', 'Falla temporal', '503, Reintentar lo recupera', 'retry', 'var(--errBg)', 'var(--err)'],
+]
+const NAV: Record<Role, [View, string, IconName][]> = {
+  cliente: [['estimar', 'Estimar viaje', 'calc'], ['medios', 'Medios de pago', 'card'], ['pagos', 'Mis pagos', 'list']],
+  conductor: [['saldo', 'Mi saldo', 'wallet'], ['liqs', 'Liquidaciones', 'doc']],
+  operador: [['liqs', 'Liquidaciones', 'doc'], ['saldo', 'Saldos', 'wallet']],
+}
+const TITLES: Record<View, string> = { estimar: 'Estimar viaje', medios: 'Medios de pago', pagos: 'Mis pagos', saldo: 'Saldo', liqs: 'Liquidaciones' }
+const EST: Record<string, string> = { pendiente: 'pend', aprobado: 'ok', rechazado: 'bad', reembolsado: 'neu', reembolsado_parcial: 'neu', transferida: 'ok', anulada: 'neu' }
+const ESTX: Record<string, string> = { pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado', reembolsado: 'Reembolsado', reembolsado_parcial: 'Reembolso parcial', transferida: 'Transferida', anulada: 'Anulada' }
+const TIPO: Record<PaymentMethodType, [string, IconName]> = { tarjeta: ['Tarjeta', 'card'], billetera_virtual: ['Billetera virtual', 'wallet'], efectivo: ['Efectivo', 'cash'] }
+const COLS = ['var(--acc)', '#7FAE92', '#BCD3C4']
 
-const sectionCopy: Record<SectionId, { kicker: string; title: string; description: string; icon: string }> = {
-  fare: {
-    kicker: 'Cliente · Simulación',
-    title: 'Estimá tu viaje',
-    description: 'Calculá un valor orientativo con la distancia y duración previstas.',
-    icon: '≈',
-  },
-  methods: {
-    kicker: 'Cliente · Preferencias',
-    title: 'Medios de pago',
-    description: 'Consultá, agregá y administrá los medios asociados a un cliente.',
-    icon: '▤',
-  },
-  payments: {
-    kicker: 'Cliente · Actividad',
-    title: 'Tus pagos',
-    description: 'Revisá los pagos y cargos asociados a un identificador de cliente.',
-    icon: '↗',
-  },
-  driver: {
-    kicker: 'Conductor / Operador · Finanzas',
-    title: 'Saldo y liquidaciones',
-    description: 'Consultá el saldo disponible y los períodos liquidados.',
-    icon: '$',
-  },
+/* ---------- utilidades ---------- */
+
+const ars = (n: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Math.round(n))
+const pn = (v: string) => parseFloat(v.replace(',', '.'))
+const shortDate = (s: string) => {
+  const d = new Date(s.length === 10 ? `${s}T12:00` : s)
+  return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })
+}
+const shortId = (s: string) => s.slice(0, 8)
+const isoDay = (d: Date) => d.toISOString().slice(0, 10)
+
+const ICONS = {
+  calc: <path d="M5 3h14v18H5zM8 7h8M8 12h2M12 12h2M16 12h0M8 16h2M12 16h2" />,
+  card: <><rect x="2.5" y="5" width="19" height="14" rx="3" /><path d="M2.5 10h19M7 15h4" /></>,
+  list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
+  wallet: <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3M3 7.5V17a2 2 0 0 0 2 2h15V9H5.5A2.5 2.5 0 0 1 3 7.5M16 14h.01" />,
+  cash: <><rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" /></>,
+  doc: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />,
+  car: <><path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7.5 16.5h.01M16.5 16.5h.01" /><path d="M5 11h14" /></>,
+  moto: <><circle cx="6" cy="16" r="3" /><circle cx="18" cy="16" r="3" /><path d="M6 16l4-6h5l3 6M10 10l-1-3H7M15 10l1-3h2" /></>,
+  alert: <><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5h.01" /></>,
+  retry: <path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  check: <path d="M20 6 9 17l-5-5" />,
+  chevron: <path d="m7 15 5-5 5 5" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
 }
 
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string
-  hint?: string
-  children: ReactNode
-}) {
+function Ic({ n, s = 22 }: { n: IconName; s?: number }) {
   return (
-    <label className="field">
-      <span>{label}</span>
-      {children}
-      {hint && <small className="field-hint">{hint}</small>}
-    </label>
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {ICONS[n]}
+    </svg>
   )
 }
 
-function CardHeading({
-  icon,
-  title,
-  description,
-}: {
-  icon: string
-  title: string
-  description: string
-}) {
+function useCountUp(target: number | null) {
+  const [value, setValue] = useState(target ?? 0)
+  const from = useRef(target ?? 0)
+  useEffect(() => {
+    if (target === null) return
+    const start = from.current
+    from.current = target
+    if (start === target || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setValue(target)
+      return
+    }
+    const t0 = performance.now()
+    let raf = 0
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / 380)
+      setValue(start + (target - start) * (1 - Math.pow(1 - k, 3)))
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [target])
+  return value
+}
+
+type ToastFn = (msg: string, undo?: () => void) => void
+type Ctx = { ops: Operaciones; toast: ToastFn; role: Role; condId: string; setCondId: (id: string) => void }
+
+/* ---------- piezas compartidas ---------- */
+
+function OpBox({ id, ops }: { id: string; ops: Operaciones }) {
+  const b = ops.ops[id]
+  if (!b) return null
+  if (b.phase === 'load') {
+    return (
+      <div className="state load" role="status">
+        <div className="spin" />
+        <b>{b.spec.wait}</b>
+        {b.retry && <span className="note">Reintento con la misma Idempotency-Key</span>}
+        {b.spec.cancellable && <button className="btn sec" type="button" onClick={() => ops.cancel(id)}>Cancelar</button>}
+      </div>
+    )
+  }
+  if (b.phase === 'cancel') {
+    return (
+      <div className="state can" role="status">
+        <h3>Operación cancelada</h3>
+        <p>No se envió ningún cambio. Tus datos siguen cargados.</p>
+        <div className="acts"><button className="btn sec" type="button" onClick={() => ops.close(id)}>Entendido</button></div>
+      </div>
+    )
+  }
+  const p = b.error
+  const isErr = b.phase === 'err'
+  const copy = () => {
+    if (p.correlationId) void navigator.clipboard?.writeText(p.correlationId)
+  }
   return (
-    <div className="card-heading">
-      <span className="card-icon" aria-hidden="true">{icon}</span>
-      <div>
+    <div className={`state ${isErr ? 'err' : 'rej'}`} role="alert">
+      <h3><Ic n="alert" />{p.title}</h3>
+      <p>{p.detail}</p>
+      <div className="meta">
+        <span>Estado</span><code>{p.status || 'sin conexión'}</code>
+        <span>Recurso</span><code>{b.spec.method} {b.spec.path}</code>
+        {p.correlationId && <><span>X-Request-Id</span><code>{p.correlationId}</code></>}
+        {isErr && <><span>Idempotency-Key</span><code>{b.key}</code></>}
+      </div>
+      <div className="acts">
+        {isErr
+          ? <button className="btn pri" type="button" onClick={() => ops.retry(id)}><Ic n="retry" s={18} />Reintentar</button>
+          : <button className="btn sec" type="button" onClick={() => ops.close(id)}>Corregir datos</button>}
+        {p.correlationId && <button className="btn ghost" type="button" onClick={copy}>Copiar ID</button>}
+      </div>
+      {isErr && <p className="note">Al reintentar se reenvía el mismo pedido con la misma clave, así nunca se duplica.</p>}
+    </div>
+  )
+}
+
+function Modal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal()
+  }, [])
+  return <dialog ref={ref} onClose={onClose} onCancel={onClose}>{children}</dialog>
+}
+
+function Confirm({ title, text, ok, onOk, onClose }: { title: string; text: string; ok: string; onOk: () => void; onClose: (cancelled: boolean) => void }) {
+  return (
+    <Modal onClose={() => onClose(true)}>
+      <form method="dialog" onSubmit={(e) => { e.preventDefault(); onOk(); onClose(false) }}>
         <h2>{title}</h2>
-        <p>{description}</p>
-      </div>
+        <p style={{ margin: 0 }}>{text}</p>
+        <div className="acts" style={{ justifyContent: 'flex-end' }}>
+          <button className="btn sec" type="button" onClick={() => onClose(true)}>Cancelar</button>
+          <button className="btn dan" type="submit">{ok}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function Head({ title, text, action }: { title: string; text: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="head" style={action ? { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' } : undefined}>
+      <div><h1>{title}</h1><p>{text}</p></div>
+      {action}
     </div>
   )
 }
 
-function SectionHeading({ section }: { section: SectionId }) {
-  const content = sectionCopy[section]
-  return (
-    <header className="page-heading">
-      <div>
-        <span className="page-kicker">{content.kicker}</span>
-        <h1>{content.title}</h1>
-        <p>{content.description}</p>
-      </div>
-      <span className="section-stamp" aria-hidden="true">{content.icon}</span>
-    </header>
-  )
-}
+/* ---------- Estimar viaje ---------- */
 
-function FeedbackPanel({
-  feedback,
-  pending,
-  retryAvailable,
-  canCancel,
-  onRetry,
-  onCancel,
-}: {
-  feedback: ActionFeedback | null
-  pending: boolean
-  retryAvailable: boolean
-  canCancel: boolean
-  onRetry: () => void
-  onCancel: () => void
-}) {
-  if (!feedback) return null
+type EstResult = { fare: FareEstimate; veh: 'auto' | 'moto'; km: number; min: number; rule?: FareRule }
 
-  const icon = feedback.state === 'confirmation'
-    ? '✓'
-    : feedback.state === 'cancellation'
-      ? '↗'
-      : feedback.state === 'loading' || feedback.state === 'recovery'
-        ? ''
-        : '!'
+function Estimar({ ops }: Ctx) {
+  const [veh, setVeh] = useState<'auto' | 'moto'>('auto')
+  const [km, setKm] = useState('6.4')
+  const [min, setMin] = useState('15')
+  const [rules, setRules] = useState<Partial<Record<'auto' | 'moto', FareRule>>>({})
+  const [res, setRes] = useState<EstResult | null>(null)
+  const total = useCountUp(res ? res.fare.desglose.total : null)
 
-  return (
-    <div
-      className={`feedback feedback--${feedback.state}`}
-      role={feedback.state === 'error' || feedback.state === 'rejection' ? 'alert' : 'status'}
-      aria-live="polite"
-    >
-      <span className="feedback__icon" aria-hidden="true">
-        {pending ? <i className="spinner" /> : icon}
-      </span>
-      <div className="feedback__body">
-        <strong>{feedback.title}</strong>
-        <p>{feedback.detail}</p>
-        {feedback.correlationId && (
-          <small className="feedback__correlation">
-            X-Correlation-ID: <code>{feedback.correlationId}</code>
-          </small>
-        )}
-        {(retryAvailable || canCancel) && (
-          <div className="feedback__controls">
-            {retryAvailable && !pending && (
-              <button className="button button--small button--secondary" type="button" onClick={onRetry}>
-                Reintentar
-              </button>
-            )}
-            {canCancel && pending && (
-              <button className="button button--small button--quiet" type="button" onClick={onCancel}>
-                Cancelar consulta
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
+  useEffect(() => {
+    const c = new AbortController()
+    getActiveRules(c.signal)
+      .then((items) => setRules(Object.fromEntries(items.map((r) => [r.tipo_vehiculo, r]))))
+      .catch(() => undefined)
+    return () => c.abort()
+  }, [])
 
-function FareScreen() {
-  const [vehicle, setVehicle] = useState<'auto' | 'moto'>('auto')
-  const [distance, setDistance] = useState('8')
-  const [duration, setDuration] = useState('20')
-  const [estimate, setEstimate] = useState<FareEstimate | null>(null)
-  const action = useActionRunner()
+  const ok = pn(km) > 0 && pn(km) <= 200 && pn(min) > 0 && pn(min) <= 300
+  const clean = (v: string) => v.replace(',', '.').replace(/[^\d.]/g, '')
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const body = {
-      tipo_vehiculo: vehicle,
-      distancia_km: Number(distance),
-      duracion_estimada_min: Number(duration),
-    }
-
-    action.run({
-      title: 'Calculando estimación',
-      successDetail: 'La estimación está lista. El total puede variar al finalizar el viaje.',
-      cancellable: true,
-      retryable: true,
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!ok) return
+    const body = { tipo_vehiculo: veh, distancia_km: pn(km), duracion_estimada_min: pn(min) }
+    ops.run('est', {
+      op: 'estimar', method: 'POST', path: '/api/v1/tarifas/estimaciones', wait: 'Calculando el precio…', cancellable: true,
       execute: (signal, key) => estimateFare(body, signal, key),
-      onSuccess: setEstimate,
+      onOk: (fare) => setRes({ fare, veh, km: body.distancia_km, min: body.duracion_estimada_min, rule: rules[veh] }),
     })
   }
 
-  return (
-    <>
-      <div className="content-grid content-grid--wide">
-        <form className="card" onSubmit={submit}>
-          <CardHeading icon="A" title="Datos del recorrido" description="La estimación se calcula en pesos argentinos." />
-          <div className="form-fields">
-            <Field label="Tipo de vehículo">
-              <select value={vehicle} onChange={(event) => setVehicle(event.target.value as 'auto' | 'moto')} disabled={action.pending}>
-                <option value="auto">Auto</option>
-                <option value="moto">Moto</option>
-              </select>
-            </Field>
-            <div className="field-row">
-              <Field label="Distancia" hint="En kilómetros">
-                <input
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  value={distance}
-                  onChange={(event) => setDistance(event.target.value)}
-                  required
-                  disabled={action.pending}
-                />
-              </Field>
-              <Field label="Duración" hint="En minutos">
-                <input
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  value={duration}
-                  onChange={(event) => setDuration(event.target.value)}
-                  required
-                  disabled={action.pending}
-                />
-              </Field>
-            </div>
-          </div>
-          <div className="form-actions">
-            <button className="button button--primary" type="submit" disabled={action.pending}>
-              {action.pending && <i className="spinner" />}
-              {action.pending ? 'Calculando' : 'Calcular estimación'}
-            </button>
-          </div>
-          <FeedbackPanel {...action} onRetry={action.retry} onCancel={action.cancel} />
-        </form>
-
-        <aside className="card result-card" aria-live="polite">
-          <span className="eyebrow">Tu estimación</span>
-          {estimate ? (
-            <>
-              <p className="result-total">{formatCurrency(estimate.desglose.total)}</p>
-              <span className="result-caption">Precio estimado · {estimate.moneda}</span>
-              <div className="breakdown">
-                <BreakdownRow label="Tarifa base" value={estimate.desglose.tarifa_base} />
-                <BreakdownRow label="Por distancia" value={estimate.desglose.cargo_distancia} />
-                <BreakdownRow label="Por tiempo" value={estimate.desglose.cargo_tiempo} />
-                <BreakdownRow label="Demanda" value={estimate.desglose.multiplicador_demanda} suffix="×" />
-              </div>
-            </>
-          ) : (
-            <div className="empty-state">Completá los datos del recorrido para ver el precio estimado.</div>
-          )}
-        </aside>
-      </div>
-      <p className="page-footnote">La estimación no reserva el viaje y puede variar según las condiciones al momento del recorrido.</p>
-    </>
-  )
-}
-
-function PaymentMethodsScreen({ clientId, setClientId }: { clientId: string; setClientId: (value: string) => void }) {
-  const [methods, setMethods] = useState<PaymentMethod[] | null>(null)
-  const [kind, setKind] = useState<PaymentMethodType>('tarjeta')
-  const [alias, setAlias] = useState('')
-  const [token, setToken] = useState('')
-  const [lastFour, setLastFour] = useState('')
-  const [isDefault, setIsDefault] = useState(false)
-  const [editId, setEditId] = useState<string | null>(null)
-  const [editAlias, setEditAlias] = useState('')
-  const [removeId, setRemoveId] = useState<string | null>(null)
-  const action = useActionRunner()
-
-  function loadMethods(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    action.run({
-      title: 'Consultando medios de pago',
-      successDetail: 'La lista de medios de pago se actualizó.',
-      cancellable: true,
-      retryable: true,
-      execute: (signal, key) => getPaymentMethods(clientId.trim(), signal, key),
-      onSuccess: setMethods,
-    })
-  }
-
-  function addMethod(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const body = {
-      cliente_id: clientId.trim(),
-      tipo: kind,
-      ...(kind !== 'efectivo' ? { token_pasarela: token.trim() } : {}),
-      ...(kind === 'tarjeta' ? { ultimos_4: lastFour } : {}),
-      alias: alias.trim(),
-      predeterminado: isDefault,
-    }
-    action.run({
-      title: 'Registrando medio de pago',
-      successDetail: 'El medio de pago se registró correctamente.',
-      retryable: false,
-      execute: (_signal, key) => registerPaymentMethod(body, key),
-      onSuccess: (created) => {
-        setMethods((current) => current
-          ? [
-              created,
-              ...current
-                .filter((method) => method.id !== created.id)
-                .map((method) => created.predeterminado ? { ...method, predeterminado: false } : method),
-            ]
-          : [created])
-        setAlias('')
-        setToken('')
-        setLastFour('')
-        setIsDefault(false)
-      },
-    })
-  }
-
-  function saveAlias(event: FormEvent<HTMLFormElement>, methodId: string) {
-    event.preventDefault()
-    const nextAlias = editAlias.trim()
-    if (!nextAlias) return
-
-    action.run({
-      title: 'Actualizando alias',
-      successDetail: 'El alias se actualizó correctamente.',
-      retryable: true,
-      execute: (_signal, key) => updatePaymentMethod(methodId, { alias: nextAlias }, key),
-      onSuccess: (updated) => {
-        setMethods((current) => current?.map((method) => method.id === updated.id ? updated : method) ?? null)
-        setEditId(null)
-        setEditAlias('')
-      },
-    })
-  }
-
-  function makeDefault(methodId: string) {
-    action.run({
-      title: 'Actualizando medio predeterminado',
-      successDetail: 'El medio predeterminado se actualizó.',
-      retryable: true,
-      execute: (_signal, key) => updatePaymentMethod(methodId, { predeterminado: true }, key),
-      onSuccess: (updated) => {
-        setMethods((current) => current?.map((method) => ({
-          ...method,
-          predeterminado: method.id === updated.id,
-        })) ?? null)
-      },
-    })
-  }
-
-  function deleteMethod(methodId: string) {
-    action.run({
-      title: 'Dando de baja el medio de pago',
-      successDetail: 'El medio de pago se dio de baja.',
-      retryable: false,
-      execute: (_signal, key) => removePaymentMethod(methodId, key),
-      onSuccess: () => {
-        setMethods((current) => current?.filter((method) => method.id !== methodId) ?? null)
-        setRemoveId(null)
-      },
-    })
-  }
-
-  return (
-    <>
-      <form className="card identity-card" onSubmit={loadMethods}>
-        <CardHeading icon="ID" title="Identificá al cliente" description="En una integración OIDC, este dato se obtiene de la sesión." />
-        <div className="identity-row">
-          <Field label="ID de cliente">
-            <input
-              value={clientId}
-              onChange={(event) => setClientId(event.target.value)}
-              placeholder="UUID del cliente"
-              pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
-              title="Ingresá un UUID de 36 caracteres."
-              required
-              autoComplete="off"
-              disabled={action.pending}
-            />
-          </Field>
-          <button className="button button--secondary" type="submit" disabled={action.pending}>
-            {action.pending && <i className="spinner" />}
-            Consultar medios
-          </button>
+  let right: ReactNode
+  if (ops.ops.est) right = <OpBox id="est" ops={ops} />
+  else if (res) {
+    const d = res.fare.desglose
+    const parts = [d.tarifa_base, d.cargo_distancia, d.cargo_tiempo]
+    const sum = parts.reduce((a, v) => a + v, 0) || 1
+    const minima = d.total > sum * d.multiplicador_demanda + 0.5
+    right = (
+      <>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ color: 'var(--mute)' }}>{res.veh === 'auto' ? 'Auto' : 'Moto'} · {res.km} km · {res.min} min</span>
+          <span className="pill ok">Tarifa vigente</span>
         </div>
-        <FeedbackPanel {...action} onRetry={action.retry} onCancel={action.cancel} />
-      </form>
-
-      <div className="content-grid content-grid--wide section-gap">
-        <section className="card">
-          <CardHeading icon="▣" title="Medios guardados" description="Los tokens de la pasarela no se muestran." />
-          {methods === null ? (
-            <div className="empty-state">Consultá por identificador para ver los medios guardados.</div>
-          ) : methods.length === 0 ? (
-            <div className="empty-state">No hay medios registrados para este cliente.</div>
-          ) : (
-            <ul className="method-list">
-              {methods.map((method) => (
-                <li className="method-item" key={method.id}>
-                  <span className={`method-icon method-icon--${method.tipo}`} aria-hidden="true">
-                    {method.tipo === 'tarjeta' ? '▰' : method.tipo === 'billetera_virtual' ? '◈' : '$'}
-                  </span>
-                  <div className="method-copy">
-                    {editId === method.id ? (
-                      <form className="edit-alias" onSubmit={(event) => saveAlias(event, method.id)}>
-                        <input
-                          aria-label="Nuevo alias"
-                          value={editAlias}
-                          onChange={(event) => setEditAlias(event.target.value)}
-                          maxLength={50}
-                          required
-                          disabled={action.pending}
-                        />
-                        <button className="button button--small button--secondary" type="submit" disabled={action.pending}>Guardar</button>
-                        <button className="button button--small button--quiet" type="button" onClick={() => setEditId(null)}>Cancelar</button>
-                      </form>
-                    ) : (
-                      <>
-                        <strong>{method.alias || paymentTypeLabel(method.tipo)}</strong>
-                        <small>
-                          {paymentTypeLabel(method.tipo)}
-                          {method.ultimos_4 ? ` ···· ${method.ultimos_4}` : ''}
-                        </small>
-                      </>
-                    )}
-                    {removeId === method.id && (
-                      <span className="remove-confirm">¿Dar de baja este medio?</span>
-                    )}
-                  </div>
-                  <div className="method-actions">
-                    {method.predeterminado ? (
-                      <span className="default-badge">Predeterminado</span>
-                    ) : (
-                      <button
-                        className="button button--small button--secondary"
-                        type="button"
-                        onClick={() => makeDefault(method.id)}
-                        disabled={action.pending || editId === method.id}
-                      >
-                        Predeterminar
-                      </button>
-                    )}
-                    {removeId === method.id ? (
-                      <>
-                        <button className="button button--small button--danger" type="button" onClick={() => deleteMethod(method.id)} disabled={action.pending}>Confirmar baja</button>
-                        <button className="button button--small button--quiet" type="button" onClick={() => setRemoveId(null)} disabled={action.pending}>Cancelar</button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          className="button button--small button--quiet"
-                          type="button"
-                          onClick={() => {
-                            setEditId(method.id)
-                            setEditAlias(method.alias ?? '')
-                          }}
-                          disabled={action.pending || editId !== null}
-                        >
-                          Editar alias
-                        </button>
-                        <button className="button button--small button--danger" type="button" onClick={() => setRemoveId(method.id)} disabled={action.pending}>Dar de baja</button>
-                      </>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <form className="card" onSubmit={addMethod}>
-          <CardHeading icon="+" title="Agregar un medio" description="Para tarjetas y billeteras, usá el token de la pasarela." />
-          <div className="form-fields">
-            <Field label="Tipo de medio">
-              <select value={kind} onChange={(event) => setKind(event.target.value as PaymentMethodType)} disabled={action.pending}>
-                <option value="tarjeta">Tarjeta</option>
-                <option value="billetera_virtual">Billetera virtual</option>
-                <option value="efectivo">Efectivo</option>
-              </select>
-            </Field>
-            <Field label="Alias">
-              <input value={alias} onChange={(event) => setAlias(event.target.value)} maxLength={50} placeholder="Ej.: Visa personal" required disabled={action.pending} />
-            </Field>
-            {kind !== 'efectivo' && (
-              <Field label="Token de pasarela" hint="No ingreses el número completo de la tarjeta.">
-                <input value={token} onChange={(event) => setToken(event.target.value)} maxLength={255} required disabled={action.pending} />
-              </Field>
-            )}
-            {kind === 'tarjeta' && (
-              <Field label="Últimos 4 dígitos">
-                <input
-                  value={lastFour}
-                  onChange={(event) => setLastFour(event.target.value.replace(/\D/g, '').slice(0, 4))}
-                  inputMode="numeric"
-                  pattern="\d{4}"
-                  maxLength={4}
-                  placeholder="1234"
-                  required
-                  disabled={action.pending}
-                />
-              </Field>
-            )}
-            <label className="checkbox-field">
-              <input type="checkbox" checked={isDefault} onChange={(event) => setIsDefault(event.target.checked)} disabled={action.pending} />
-              <span>Usar como medio predeterminado</span>
-            </label>
-          </div>
-          <div className="form-actions">
-            <button className="button button--primary" type="submit" disabled={action.pending || !clientId.trim()}>
-              {action.pending && <i className="spinner" />}
-              Guardar medio
-            </button>
-          </div>
-          {!clientId.trim() && <p className="inline-hint">Primero ingresá y consultá un ID de cliente.</p>}
-        </form>
-      </div>
-    </>
-  )
-}
-
-function PaymentsScreen({ clientId, setClientId }: { clientId: string; setClientId: (value: string) => void }) {
-  const [payments, setPayments] = useState<Payment[] | null>(null)
-  const action = useActionRunner()
-
-  function loadPayments(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    action.run({
-      title: 'Consultando pagos',
-      successDetail: 'La lista de pagos se actualizó.',
-      cancellable: true,
-      retryable: true,
-      execute: (signal, key) => getPayments(clientId.trim(), signal, key),
-      onSuccess: setPayments,
-    })
-  }
+        <div className="fig-n pop" style={{ fontSize: 'clamp(44px,5vw,60px)' }}>{ars(total)}</div>
+        <div className="bar" aria-hidden="true">
+          {parts.map((v, i) => <i key={i} style={{ width: `${(v / sum * 100).toFixed(1)}%`, background: COLS[i] }} />)}
+        </div>
+        <div className="legend">
+          {['Base', 'Distancia', 'Tiempo'].map((n, i) => <span key={n}><i style={{ background: COLS[i] }} />{n}</span>)}
+        </div>
+        <div className="lines" style={{ borderTop: '1px solid var(--line)' }}>
+          <div><span>Tarifa base</span><span className="num">{ars(d.tarifa_base)}</span></div>
+          <div><span>Distancia ({res.km} km{res.rule ? ` × ${ars(res.rule.precio_por_km)}` : ''})</span><span className="num">{ars(d.cargo_distancia)}</span></div>
+          <div><span>Tiempo ({res.min} min{res.rule ? ` × ${ars(res.rule.precio_por_minuto)}` : ''})</span><span className="num">{ars(d.cargo_tiempo)}</span></div>
+          {d.multiplicador_demanda !== 1 && <div><span>Demanda</span><span className="num">×{d.multiplicador_demanda}</span></div>}
+          {minima && <div><span>Se aplica la tarifa mínima</span><span className="num">{ars(d.total)}</span></div>}
+        </div>
+      </>
+    )
+  } else right = <div className="empty" style={{ margin: 'auto' }}>Completá los datos y tocá <b>Calcular precio</b>.</div>
 
   return (
     <>
-      <form className="card identity-card" onSubmit={loadPayments}>
-        <CardHeading icon="ID" title="Filtrar por cliente" description="Consultá pagos del cliente ingresado." />
-        <div className="identity-row">
-          <Field label="ID de cliente">
-            <input
-              value={clientId}
-              onChange={(event) => setClientId(event.target.value)}
-              placeholder="UUID del cliente"
-              pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
-              title="Ingresá un UUID de 36 caracteres."
-              required
-              autoComplete="off"
-              disabled={action.pending}
-            />
-          </Field>
-          <button className="button button--primary" type="submit" disabled={action.pending}>
-            {action.pending && <i className="spinner" />}
-            Ver pagos
-          </button>
-        </div>
-        <FeedbackPanel {...action} onRetry={action.retry} onCancel={action.cancel} />
-      </form>
-
-      <section className="card section-gap">
-        <CardHeading icon="↗" title="Actividad de pagos" description="Pagos de viajes y cargos asociados a este cliente." />
-        {payments === null ? (
-          <div className="empty-state">Ingresá un ID de cliente para consultar sus pagos.</div>
-        ) : payments.length === 0 ? (
-          <div className="empty-state">No hay pagos para mostrar.</div>
-        ) : (
-          <ul className="payment-list">
-            {payments.map((payment) => (
-              <li className="payment-item" key={payment.id}>
-                <div className="payment-copy">
-                  <strong>{payment.concepto === 'viaje' ? 'Pago de viaje' : 'Cargo por cancelación'}</strong>
-                  <small>
-                    {payment.viaje_id ? `Viaje ${shortId(payment.viaje_id)}` : `Pago ${shortId(payment.id)}`}
-                    {' · '}
-                    {payment.metodo ? paymentTypeLabel(payment.metodo) : 'Método no especificado'}
-                    {' · '}
-                    {formatDate(payment.creado_en)}
-                  </small>
-                </div>
-                <span className={`status-badge status-badge--${payment.estado}`}>{statusLabel(payment.estado)}</span>
-                <strong className="payment-amount">{formatCurrency(payment.monto)}</strong>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
-  )
-}
-
-function DriverScreen({ driverId, setDriverId }: { driverId: string; setDriverId: (value: string) => void }) {
-  const [balance, setBalance] = useState<Balance | null>(null)
-  const [settlements, setSettlements] = useState<Settlement[] | null>(null)
-  const action = useActionRunner()
-
-  function loadDashboard(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const id = driverId.trim()
-    action.run({
-      title: 'Consultando saldo y liquidaciones',
-      successDetail: 'El saldo y las liquidaciones se actualizaron.',
-      cancellable: true,
-      retryable: true,
-      execute: async (signal, key) => {
-        const [nextBalance, nextSettlements] = await Promise.all([
-          getBalance(id, signal, key),
-          getSettlements(id, signal, key),
-        ])
-        return { balance: nextBalance, settlements: nextSettlements }
-      },
-      onSuccess: (result) => {
-        setBalance(result.balance)
-        setSettlements(result.settlements)
-      },
-    })
-  }
-
-  return (
-    <>
-      <form className="card identity-card" onSubmit={loadDashboard}>
-        <CardHeading icon="ID" title="Identificá al beneficiario" description="En producción, la identidad se deriva del usuario autenticado." />
-        <div className="identity-row">
-          <Field label="ID de conductor / beneficiario">
-            <input
-              value={driverId}
-              onChange={(event) => setDriverId(event.target.value)}
-              placeholder="UUID del beneficiario"
-              pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
-              title="Ingresá un UUID de 36 caracteres."
-              required
-              autoComplete="off"
-              disabled={action.pending}
-            />
-          </Field>
-          <button className="button button--primary" type="submit" disabled={action.pending}>
-            {action.pending && <i className="spinner" />}
-            Consultar finanzas
-          </button>
-        </div>
-        <FeedbackPanel {...action} onRetry={action.retry} onCancel={action.cancel} />
-      </form>
-
-      <div className="section-gap">
-        {balance ? (
-          <div className="balance-grid" aria-label="Resumen de saldo">
-            <BalanceCard label="Pendiente de liquidar" value={balance.saldo_pendiente_liquidar} />
-            <BalanceCard label="Liquidado pendiente de transferir" value={balance.liquidado_pendiente_transferir} />
-            <BalanceCard label="Total transferido" value={balance.total_transferido} />
-          </div>
-        ) : (
-          <section className="card">
-            <CardHeading icon="$" title="Resumen de saldo" description="Pendiente, liquidado y transferido." />
-            <div className="empty-state">Consultá un beneficiario para ver el saldo.</div>
-          </section>
-        )}
-
-        <section className="card">
-          <CardHeading icon="▦" title="Liquidaciones" description="Períodos, importes y estado de cada liquidación." />
-          {settlements === null ? (
-            <div className="empty-state">Las liquidaciones aparecerán después de consultar un beneficiario.</div>
-          ) : settlements.length === 0 ? (
-            <div className="empty-state">No hay liquidaciones registradas para este beneficiario.</div>
-          ) : (
-            <ul className="settlement-list">
-              {settlements.map((settlement) => (
-                <li className="settlement-card" key={settlement.id}>
-                  <div className="settlement-card__top">
-                    <div>
-                      <span className="eyebrow">Período</span>
-                      <h3>{formatDate(settlement.periodo_desde)} — {formatDate(settlement.periodo_hasta)}</h3>
-                      <p>{settlement.pago_ids.length} pagos incluidos</p>
-                    </div>
-                    <span className={`status-badge status-badge--${settlement.estado}`}>{statusLabel(settlement.estado)}</span>
-                  </div>
-                  <div className="settlement-amounts">
-                    <div><span>Bruto</span><strong>{formatCurrency(settlement.monto_bruto)}</strong></div>
-                    <div><span>Comisión</span><strong>− {formatCurrency(settlement.comision_plataforma)}</strong></div>
-                    <div className="net-amount"><span>Neto</span><strong>{formatCurrency(settlement.monto_neto)}</strong></div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-    </>
-  )
-}
-
-function BalanceCard({ label, value }: { label: string; value: number }) {
-  return (
-    <article className="balance-card">
-      <span>{label}</span>
-      <strong>{formatCurrency(value)}</strong>
-    </article>
-  )
-}
-
-function App() {
-  const [section, setSection] = useState<SectionId>('fare')
-  const [clientId, setClientId] = useState('')
-  const [driverId, setDriverId] = useState('')
-  const apiUrl = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
-
-  return (
-    <div className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#inicio" aria-label="M7, inicio">
-          <span className="brand-mark">m7</span>
-          <span className="brand-copy">
-            <strong>finanzas de viaje</strong>
-            <small>Módulo 7</small>
-          </span>
-        </a>
-        <span className="api-indicator" title={`API configurada en ${apiUrl}`}>
-          <i aria-hidden="true" />
-          API M7 · entorno de demostración
-        </span>
-      </header>
-
-      <div className="workspace" id="inicio">
-        <aside className="sidebar">
+      <Head title="¿Cuánto sale el viaje?" text="Es una estimación: el precio final se calcula al terminar el viaje." />
+      <div className="est2">
+        <form className="card ef" onSubmit={submit} noValidate>
           <div>
-            <p className="side-label">Tu espacio</p>
-            <nav className="side-nav" aria-label="Secciones principales">
-              {navigation.map((item) => (
-                <button
-                  className="nav-button"
-                  key={item.id}
-                  type="button"
-                  aria-current={section === item.id ? 'page' : undefined}
-                  onClick={() => setSection(item.id)}
-                >
-                  <span className="nav-number">{item.number}</span>
-                  <span className="nav-copy">
-                    <strong>{item.label}</strong>
-                    <small>{item.caption}</small>
-                  </span>
+            <span className="lbl s">Vehículo</span>
+            <div className="vt" role="group" aria-label="Vehículo">
+              {(['auto', 'moto'] as const).map((v) => (
+                <button key={v} type="button" aria-pressed={veh === v} onClick={() => setVeh(v)}>
+                  <Ic n={v === 'auto' ? 'car' : 'moto'} s={20} /><b>{v === 'auto' ? 'Auto' : 'Moto'}</b>
+                  {rules[v] && <small>{ars(rules[v].precio_por_km)}/km</small>}
                 </button>
               ))}
-            </nav>
+            </div>
           </div>
-          <div className="sidebar-note">
-            <strong>Acceso de demostración</strong>
-            Los identificadores se ingresan manualmente. En producción, integrá Keycloak y asociá los recursos al usuario autenticado.
+          <div className="row">
+            <div>
+              <label className="lbl s" htmlFor="km">Distancia</label>
+              <div className="unit"><input className="in" id="km" inputMode="decimal" autoComplete="off" value={km} onChange={(e) => setKm(clean(e.target.value))} /><span>km</span></div>
+            </div>
+            <div>
+              <label className="lbl s" htmlFor="mi">Duración</label>
+              <div className="unit"><input className="in" id="mi" inputMode="numeric" autoComplete="off" value={min} onChange={(e) => setMin(clean(e.target.value))} /><span>min</span></div>
+            </div>
           </div>
-        </aside>
+          <div>
+            <span className="lbl s">Frecuentes</span>
+            <div className="chips">
+              {[['Centro → Terminal', '4.2', '12'], ['Costanera → UTN', '3.1', '10'], ['Centro → Aeropuerto', '11.5', '22']].map(([n, k, m]) => (
+                <button key={n} type="button" className="chip-btn" onClick={() => { setKm(k); setMin(m) }}>{n}</button>
+              ))}
+            </div>
+          </div>
+          {!ok && <p className="hint">Cargá una distancia entre 0.1 y 200 km y una duración entre 1 y 300 minutos.</p>}
+          <button className="btn pri" type="submit" style={{ width: '100%', minHeight: 50 }} disabled={!ok || ops.busy('est')}>Calcular precio</button>
+        </form>
+        <section className="card er" aria-live="polite">{right}</section>
+      </div>
+    </>
+  )
+}
 
-        <main className="main-panel">
-          <SectionHeading section={section} />
-          {section === 'fare' && <FareScreen />}
-          {section === 'methods' && <PaymentMethodsScreen clientId={clientId} setClientId={setClientId} />}
-          {section === 'payments' && <PaymentsScreen clientId={clientId} setClientId={setClientId} />}
-          {section === 'driver' && <DriverScreen driverId={driverId} setDriverId={setDriverId} />}
-          <footer className="page-footer">
-            <span>Una experiencia financiera más clara, viaje a viaje.</span>
-            <a href={`${apiUrl.replace(/\/+$/, '')}/docs`} target="_blank" rel="noreferrer">
-              Documentación API <span aria-hidden="true">↗</span>
-            </a>
-          </footer>
-        </main>
+/* ---------- Medios de pago ---------- */
+
+function Medios({ ops, toast }: Ctx) {
+  const [medios, setMedios] = useState<PaymentMethod[] | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [baja, setBaja] = useState<PaymentMethod | null>(null)
+
+  const load = useCallback(() => {
+    ops.run('medios', {
+      op: 'consulta', method: 'GET', path: '/api/v1/medios-pago', wait: 'Buscando tus medios de pago…', cancellable: true,
+      execute: (signal, key) => getPaymentMethods(CLIENTE_ID, signal, key),
+      onOk: setMedios,
+    })
+  }, [ops.run])
+  useEffect(load, [load])
+
+  function makeDefault(m: PaymentMethod, prev?: PaymentMethod) {
+    ops.run('pred', {
+      op: 'medio', method: 'PATCH', path: `/api/v1/medios-pago/${m.id}`, wait: 'Actualizando el medio por defecto…',
+      execute: (_s, key) => updatePaymentMethod(m.id, { predeterminado: true }, key),
+      onOk: (upd) => {
+        setMedios((cur) => cur?.map((x) => ({ ...x, predeterminado: x.id === upd.id })) ?? null)
+        const label = m.alias || TIPO[m.tipo][0]
+        toast(`"${label}" es ahora tu medio por defecto.`, prev ? () => makeDefault(prev) : undefined)
+      },
+    })
+  }
+
+  function remove(m: PaymentMethod) {
+    ops.run('baja', {
+      op: 'baja', method: 'DELETE', path: `/api/v1/medios-pago/${m.id}`, wait: 'Dando de baja…',
+      execute: (_s, key) => removePaymentMethod(m.id, key),
+      onOk: () => { load(); toast(`"${m.alias || TIPO[m.tipo][0]}" se dio de baja.`) },
+    })
+  }
+
+  return (
+    <>
+      <Head
+        title="Medios de pago"
+        text="El predeterminado se usa cuando un viaje termina sin que elijas otro."
+        action={<button className="btn pri" type="button" onClick={() => setAdding(true)}><Ic n="plus" s={18} />Agregar medio</button>}
+      />
+      <OpBox id="medios" ops={ops} />
+      <OpBox id="baja" ops={ops} />
+      <OpBox id="pred" ops={ops} />
+      {medios && (
+        <div className="list">
+          {medios.length ? medios.map((m) => {
+            const label = m.alias || TIPO[m.tipo][0]
+            return (
+              <div className="card item" key={m.id}>
+                <span className="ico"><Ic n={TIPO[m.tipo][1]} /></span>
+                <div className="txt"><b>{label}</b><small>{m.tipo === 'tarjeta' && m.ultimos_4 ? `Tarjeta terminada en ${m.ultimos_4}` : TIPO[m.tipo][0]}</small></div>
+                {m.predeterminado
+                  ? <span className="defb on"><Ic n="check" s={16} />Predeterminado</span>
+                  : <button className="defb" type="button" disabled={ops.busy('pred')} onClick={() => makeDefault(m, medios.find((x) => x.predeterminado))}>Usar por defecto</button>}
+                <button className="btn dan sm" type="button" aria-label={`Dar de baja ${label}`} onClick={() => setBaja(m)}>Dar de baja</button>
+              </div>
+            )
+          }) : <div className="card empty">Todavía no tenés medios de pago. Sin uno, los viajes se cobran en efectivo.</div>}
+        </div>
+      )}
+      <p className="note">Los datos completos de la tarjeta los guarda la pasarela. Esta app solo conoce los últimos 4 dígitos.</p>
+      {adding && <NuevoMedio ops={ops} existentes={medios ?? []} onClose={() => setAdding(false)} onSaved={(m) => { setAdding(false); load(); toast(`"${m.alias || TIPO[m.tipo][0]}" quedó guardado.`) }} />}
+      {baja && (
+        <Confirm
+          title="¿Dar de baja este medio?"
+          text={`"${baja.alias || TIPO[baja.tipo][0]}" no se podrá usar en nuevos viajes. Los pagos anteriores no cambian.`}
+          ok="Dar de baja"
+          onOk={() => remove(baja)}
+          onClose={(cancelled) => { setBaja(null); if (cancelled) toast('Cancelado. No se hizo ningún cambio.') }}
+        />
+      )}
+    </>
+  )
+}
+
+function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; existentes: PaymentMethod[]; onClose: () => void; onSaved: (m: PaymentMethod) => void }) {
+  const tieneEfectivo = existentes.some((m) => m.tipo === 'efectivo')
+  const [tipo, setTipo] = useState<PaymentMethodType>('tarjeta')
+  const [alias, setAlias] = useState('')
+  const [u4, setU4] = useState('')
+  const [pred, setPred] = useState(false)
+  // Misma tarjeta = mismos últimos 4 y mismo alias. Solo los 4 dígitos no alcanzan:
+  // un cliente puede tener una Visa y una Mastercard que terminen igual.
+  const normalizar = (v?: string | null) => (v ?? '').trim().toLocaleLowerCase('es')
+  const tarjetaRepetida = tipo === 'tarjeta' && /^\d{4}$/.test(u4) && alias.trim() !== ''
+    && existentes.some((m) => m.tipo === 'tarjeta' && m.ultimos_4 === u4 && normalizar(m.alias) === normalizar(alias))
+  const valid = (tipo === 'efectivo' ? !tieneEfectivo : alias.trim()) && (tipo !== 'tarjeta' || /^\d{4}$/.test(u4)) && !tarjetaRepetida
+
+  useEffect(() => () => ops.close('medio'), [ops.close])
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!valid) return
+    const body = {
+      cliente_id: CLIENTE_ID,
+      tipo,
+      alias: tipo === 'efectivo' ? 'Efectivo' : alias.trim(),
+      predeterminado: pred,
+      // La pasarela tokeniza la tarjeta; en la demo se genera un token de prueba.
+      ...(tipo !== 'efectivo' ? { token_pasarela: `tok_demo_${crypto.randomUUID()}` } : {}),
+      ...(tipo === 'tarjeta' ? { ultimos_4: u4 } : {}),
+    }
+    ops.run('medio', {
+      op: 'medio', method: 'POST', path: '/api/v1/medios-pago', wait: 'Guardando en la pasarela…',
+      execute: (_s, key) => registerPaymentMethod(body, key),
+      onOk: onSaved,
+    })
+  }
+
+  return (
+    <Modal onClose={onClose}>
+      <form onSubmit={submit} noValidate>
+        <h2>Agregar medio de pago</h2>
+        <div>
+          <span className="lbl">Tipo</span>
+          <div className="chips" role="group" aria-label="Tipo">
+            {(Object.keys(TIPO) as PaymentMethodType[]).map((k) => (
+              <button key={k} type="button" className="chip-btn" aria-pressed={tipo === k} disabled={k === 'efectivo' && tieneEfectivo} title={k === 'efectivo' && tieneEfectivo ? 'Ya tenés efectivo registrado' : undefined} onClick={() => setTipo(k)}>{TIPO[k][0]}</button>
+            ))}
+          </div>
+          {tieneEfectivo && <p className="note" style={{ marginTop: 8 }}>Ya tenés efectivo registrado.</p>}
+        </div>
+        {tipo !== 'efectivo' && (
+          <div>
+            <label className="lbl" htmlFor="alias">Nombre para reconocerlo</label>
+            <input className="in" id="alias" maxLength={50} placeholder="Ej: Visa del trabajo" autoComplete="off" autoFocus value={alias} onChange={(e) => setAlias(e.target.value)} />
+          </div>
+        )}
+        {tipo === 'tarjeta' && (
+          <div>
+            <label className="lbl" htmlFor="u4">Últimos 4 dígitos</label>
+            <input className="in" id="u4" inputMode="numeric" maxLength={4} placeholder="0000" style={{ maxWidth: 150 }} autoComplete="off" value={u4} onChange={(e) => setU4(e.target.value.replace(/\D/g, ''))} />
+            {tarjetaRepetida && <p className="hint" style={{ marginTop: 8 }}>Ya tenés la tarjeta "{alias.trim()}" terminada en {u4}.</p>}
+          </div>
+        )}
+        <label style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44 }}>
+          <input type="checkbox" checked={pred} onChange={(e) => setPred(e.target.checked)} style={{ width: 20, height: 20, accentColor: 'var(--acc)' }} />
+          Usarlo por defecto
+        </label>
+        <OpBox id="medio" ops={ops} />
+        <div className="acts" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn sec" onClick={onClose}>Cerrar</button>
+          <button type="submit" className="btn pri" disabled={!valid || ops.busy('medio')}>Guardar</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+/* ---------- Mis pagos ---------- */
+
+function Pagos({ ops }: Ctx) {
+  const [pagos, setPagos] = useState<Payment[] | null>(null)
+  const [pf, setPf] = useState('todos')
+
+  useEffect(() => {
+    ops.run('pagos', {
+      op: 'consulta', method: 'GET', path: '/api/v1/pagos', wait: 'Buscando tus pagos…', cancellable: true,
+      execute: (signal, key) => getPayments(CLIENTE_ID, signal, key),
+      onOk: setPagos,
+    })
+  }, [ops.run])
+
+  const F = [['todos', 'Todos'], ['aprobado', 'Aprobados'], ['pendiente', 'Pendientes'], ['rechazado', 'Rechazados'], ['reemb', 'Reembolsos']]
+  const all = pagos ?? []
+  const rows = all.filter((p) => pf === 'todos' || (pf === 'reemb' ? p.estado.startsWith('reembolsado') : p.estado === pf))
+  const tot = all.filter((p) => p.estado === 'aprobado').reduce((a, p) => a + p.monto, 0)
+  const showE = pf === 'todos' || pf === 'reemb'
+
+  return (
+    <>
+      <Head title="Mis pagos" text={<>Total aprobado: <b>{ars(tot)}</b>.</>} />
+      <div className="chips" role="group" aria-label="Filtrar por estado">
+        {F.map(([k, n]) => <button key={k} type="button" className="chip-btn" aria-pressed={pf === k} onClick={() => setPf(k)}>{n}</button>)}
+      </div>
+      <OpBox id="pagos" ops={ops} />
+      {pagos && (
+        <div className="card" style={{ padding: '6px 8px' }}>
+          {rows.length ? (
+            <div className="scroll">
+              <table className="stack">
+                <thead><tr><th>Fecha</th><th>Concepto</th><th>Medio</th><th className="num">Monto</th>{showE && <th>Estado</th>}</tr></thead>
+                <tbody>
+                  {rows.map((p) => (
+                    <tr key={p.id}>
+                      <td data-l="Fecha">{shortDate(p.creado_en)}</td>
+                      <td data-l="Concepto">{p.concepto === 'viaje' ? 'Viaje' : 'Cargo por cancelación'}</td>
+                      <td data-l="Medio">{p.metodo ? TIPO[p.metodo][0] : 'No especificado'}</td>
+                      <td data-l="Monto" className="num"><b>{ars(p.monto)}</b></td>
+                      {showE && <td data-l="Estado"><span className={`pill ${EST[p.estado]}`}>{ESTX[p.estado]}</span></td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <div className="empty">{all.length ? 'No hay pagos con este estado.' : 'Todavía no tenés pagos registrados.'}</div>}
+        </div>
+      )}
+    </>
+  )
+}
+
+/* ---------- Saldo ---------- */
+
+function CondSel({ role, condId, setCondId }: Ctx) {
+  if (role !== 'operador') return null
+  return (
+    <div style={{ maxWidth: 340 }}>
+      <label className="lbl" htmlFor="cond">Conductor</label>
+      <select className="in" id="cond" value={condId} onChange={(e) => setCondId(e.target.value)}>
+        {CONDS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+    </div>
+  )
+}
+
+function Saldo(ctx: Ctx) {
+  const { ops, role, condId } = ctx
+  const [bal, setBal] = useState<Balance | null>(null)
+
+  useEffect(() => {
+    setBal(null)
+    ops.run('saldo', {
+      op: 'consulta', method: 'GET', path: `/api/v1/liquidaciones/saldos/${condId}`, wait: 'Calculando el saldo…', cancellable: true,
+      execute: (signal, key) => getBalance(condId, signal, key),
+      onOk: setBal,
+    })
+  }, [ops.run, condId])
+
+  const por = bal?.saldo_pendiente_liquidar ?? 0
+  const ap = bal?.liquidado_pendiente_transferir ?? 0
+  const tr = bal?.total_transferido ?? 0
+  const all = por + ap + tr || 1
+  const pc = (v: number) => `${(v / all * 100).toFixed(1)}%`
+
+  return (
+    <>
+      <Head title={role === 'operador' ? 'Saldo del conductor' : 'Tu saldo'} text="Lo que generaste con tus viajes, separado según en qué etapa está." />
+      <CondSel {...ctx} />
+      <OpBox id="saldo" ops={ops} />
+      {bal && (
+        <>
+          <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div>
+              <div style={{ color: 'var(--mute)', fontWeight: 500 }}>A cobrar en total</div>
+              <div className="fig-n" style={{ marginTop: 8 }}>{ars(por + ap)}</div>
+            </div>
+            <div className="bar" aria-hidden="true">
+              <i style={{ width: pc(tr), background: '#BCD3C4' }} /><i style={{ width: pc(ap), background: '#7FAE92' }} /><i style={{ width: pc(por), background: 'var(--acc)' }} />
+            </div>
+            <div className="legend">
+              <span><i style={{ background: '#BCD3C4' }} />Transferido</span>
+              <span><i style={{ background: '#7FAE92' }} />Liquidado, falta transferir</span>
+              <span><i style={{ background: 'var(--acc)' }} />Por liquidar</span>
+            </div>
+          </section>
+          <div className="figs">
+            <div className="card"><small>Por liquidar</small><strong className="num" style={{ textAlign: 'left' }}>{ars(por)}</strong></div>
+            <div className="card"><small>Liquidado, a transferir</small><strong className="num" style={{ textAlign: 'left' }}>{ars(ap)}</strong></div>
+            <div className="card"><small>Total transferido</small><strong className="num" style={{ textAlign: 'left' }}>{ars(tr)}</strong></div>
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+/* ---------- Liquidaciones ---------- */
+
+function Liqs(ctx: Ctx) {
+  const { ops, role, condId, toast } = ctx
+  const op = role === 'operador'
+  const [liqs, setLiqs] = useState<Settlement[] | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  const [nueva, setNueva] = useState(false)
+  const [transf, setTransf] = useState<Settlement | null>(null)
+  const [anular, setAnular] = useState<Settlement | null>(null)
+
+  const load = useCallback(() => {
+    ops.run('liqs', {
+      op: 'consulta', method: 'GET', path: '/api/v1/liquidaciones', wait: 'Buscando liquidaciones…', cancellable: true,
+      execute: (signal, key) => getSettlements(condId, signal, key),
+      onOk: setLiqs,
+    })
+  }, [ops.run, condId])
+  useEffect(() => { setLiqs(null); setOpen(null); load() }, [load])
+
+  const replace = (l: Settlement) => setLiqs((cur) => cur?.map((x) => (x.id === l.id ? l : x)) ?? null)
+
+  return (
+    <>
+      <Head
+        title="Liquidaciones"
+        text="Cada semana se suman los viajes cobrados y se descuenta la comisión y lo cobrado en efectivo."
+        action={op ? <button className="btn pri" type="button" onClick={() => setNueva(true)}><Ic n="plus" s={18} />Nueva liquidación</button> : undefined}
+      />
+      <CondSel {...ctx} />
+      <OpBox id="liqs" ops={ops} />
+      <OpBox id="liq" ops={ops} />
+      <OpBox id="transf" ops={ops} />
+      {liqs && (
+        <div className="list">
+          {liqs.length ? liqs.map((l) => {
+            const o = open === l.id
+            return (
+              <div className="card" style={{ padding: 0 }} key={l.id}>
+                <button className="item" type="button" aria-expanded={o} onClick={() => setOpen(o ? null : l.id)} style={{ width: '100%', border: 0, background: 'transparent', padding: '18px 22px', cursor: 'pointer', textAlign: 'left', minHeight: 72 }}>
+                  <div className="txt"><b>{shortDate(l.periodo_desde)} al {shortDate(l.periodo_hasta)}</b><small>{l.pago_ids.length} pagos · L-{shortId(l.id)}</small></div>
+                  <span className="num" style={{ font: "800 20px 'Plus Jakarta Sans',sans-serif" }}>{ars(l.monto_neto)}</span>
+                  <span className={`pill ${EST[l.estado]}`}>{ESTX[l.estado]}</span>
+                </button>
+                {o && (
+                  <div className="det" style={{ padding: '0 22px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <div className="lines">
+                      <div><span>Bruto de {l.pago_ids.length} pagos</span><span className="num">{ars(l.monto_bruto)}</span></div>
+                      <div><span>Comisión de la plataforma</span><span className="num">− {ars(l.comision_plataforma)}</span></div>
+                      <div><span>Cobrado en efectivo</span><span className="num">− {ars(l.cobrado_en_efectivo)}</span></div>
+                      <div><b>Neto</b><b className="num">{ars(l.monto_neto)}</b></div>
+                    </div>
+                    {l.referencia_transferencia && <p className="note" style={{ fontSize: 14.5 }}>Referencia de transferencia: <b>{l.referencia_transferencia}</b></p>}
+                    {op && l.estado === 'pendiente' && (
+                      <div className="acts">
+                        <button className="btn pri" type="button" disabled={ops.busy('transf')} onClick={() => setTransf(l)}>Marcar transferida</button>
+                        <button className="btn dan" type="button" onClick={() => setAnular(l)}>Anular</button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          }) : <div className="card empty">No hay liquidaciones para este conductor.</div>}
+        </div>
+      )}
+
+      {nueva && (
+        <NuevaLiq
+          ctx={ctx}
+          onClose={(cancelled) => { setNueva(false); if (cancelled) toast('Cancelado. No se generó nada.') }}
+          onDone={(l) => { setLiqs((cur) => [l, ...(cur ?? [])]); setOpen(l.id); toast('Liquidación generada.') }}
+        />
+      )}
+      {transf && (
+        <Transferir
+          liq={transf}
+          onClose={(cancelled) => { setTransf(null); if (cancelled) toast('Cancelado. No se hizo ningún cambio.') }}
+          onOk={(ref) => ops.run('transf', {
+            op: 'transf', method: 'POST', path: `/api/v1/liquidaciones/${transf.id}/transferencia`, wait: 'Registrando la transferencia…',
+            execute: (_s, key) => confirmTransfer(transf.id, ref, key),
+            onOk: (l) => { replace(l); toast(`Liquidación L-${shortId(l.id)} marcada como transferida.`) },
+          })}
+        />
+      )}
+      {anular && (
+        <Confirm
+          title="¿Anular esta liquidación?"
+          text={`Los ${anular.pago_ids.length} pagos vuelven a quedar por liquidar. Esto no se puede deshacer desde acá.`}
+          ok="Anular"
+          onOk={() => {
+            const target = anular
+            ops.run('liq', {
+              op: 'liq', method: 'POST', path: `/api/v1/liquidaciones/${target.id}/anulacion`, wait: 'Anulando…',
+              execute: (_s, key) => voidSettlement(target.id, key),
+              onOk: (l) => { replace(l); toast(`Liquidación L-${shortId(l.id)} anulada.`) },
+            })
+          }}
+          onClose={(cancelled) => { setAnular(null); if (cancelled) toast('Cancelado. No se hizo ningún cambio.') }}
+        />
+      )}
+    </>
+  )
+}
+
+function NuevaLiq({ ctx, onClose, onDone }: { ctx: Ctx; onClose: (cancelled: boolean) => void; onDone: (l: Settlement) => void }) {
+  const { ops, condId } = ctx
+  const today = new Date()
+  const [desde, setDesde] = useState(isoDay(new Date(today.getTime() - 6 * 864e5)))
+  const [hasta, setHasta] = useState(isoDay(today))
+  const [pend, setPend] = useState<number | null>(null)
+
+  useEffect(() => {
+    const c = new AbortController()
+    getBalance(condId, c.signal).then((b) => setPend(b.saldo_pendiente_liquidar)).catch(() => undefined)
+    return () => c.abort()
+  }, [condId])
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    const body = { beneficiario_id: condId, periodo_desde: desde, periodo_hasta: hasta }
+    ops.run('liq', {
+      op: 'liq', method: 'POST', path: '/api/v1/liquidaciones', wait: 'Generando la liquidación…',
+      execute: (_s, key) => createSettlement(body, key),
+      onOk: onDone,
+    })
+    onClose(false)
+  }
+
+  return (
+    <Modal onClose={() => onClose(true)}>
+      <form onSubmit={submit}>
+        <h2>Nueva liquidación</h2>
+        <p style={{ margin: 0, color: 'var(--mute)' }}>{CONDS.find((c) => c.id === condId)?.name}</p>
+        <div className="row">
+          <div><label className="lbl" htmlFor="ld">Desde</label><input className="in" type="date" id="ld" value={desde} onChange={(e) => setDesde(e.target.value)} required /></div>
+          <div><label className="lbl" htmlFor="lh">Hasta</label><input className="in" type="date" id="lh" value={hasta} onChange={(e) => setHasta(e.target.value)} required /></div>
+        </div>
+        <p className="note" style={{ fontSize: 14.5 }}>
+          {pend === null ? 'Se incluyen los pagos aprobados del período que todavía no están liquidados.' : `Se incluyen los pagos aprobados por ${ars(pend)} que todavía no están liquidados.`}
+        </p>
+        <div className="acts" style={{ justifyContent: 'flex-end' }}>
+          <button className="btn sec" type="button" onClick={() => onClose(true)}>Cancelar</button>
+          <button className="btn pri" type="submit" disabled={!desde || !hasta || desde > hasta}>Generar</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function Transferir({ liq, onClose, onOk }: { liq: Settlement; onClose: (cancelled: boolean) => void; onOk: (ref: string) => void }) {
+  const [ref, setRef] = useState(`TRF-${Math.floor(10000 + Math.random() * 90000)}`)
+  return (
+    <Modal onClose={() => onClose(true)}>
+      <form onSubmit={(e) => { e.preventDefault(); if (ref.trim()) { onOk(ref.trim()); onClose(false) } }}>
+        <h2>Marcar como transferida</h2>
+        <p style={{ margin: 0, color: 'var(--mute)' }}>Liquidación L-{shortId(liq.id)} · {ars(liq.monto_neto)}</p>
+        <div>
+          <label className="lbl" htmlFor="ref">Referencia de la transferencia</label>
+          <input className="in" id="ref" maxLength={100} autoComplete="off" autoFocus value={ref} onChange={(e) => setRef(e.target.value)} />
+        </div>
+        <div className="acts" style={{ justifyContent: 'flex-end' }}>
+          <button className="btn sec" type="button" onClick={() => onClose(true)}>Cancelar</button>
+          <button className="btn pri" type="submit" disabled={!ref.trim()}>Confirmar</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+/* ---------- Menús de la barra lateral ---------- */
+
+function Picker<K extends string>({ caption, label, options, value, onPick, open, setOpen }: {
+  caption: string
+  label: string
+  options: { key: K; title: string; desc: string; icon: ReactNode; bg?: string; fg?: string }[]
+  value: K
+  onPick: (k: K) => void
+  open: boolean
+  setOpen: (o: boolean) => void
+}) {
+  const cur = options.find((o) => o.key === value)!
+  return (
+    <div className="grp">
+      <span className="cap">{caption}</span>
+      <div className="acct" onClick={(e) => e.stopPropagation()}>
+        <div className="acct-menu" role="menu" aria-label={label} hidden={!open}>
+          {options.map((o) => (
+            <button key={o.key} type="button" className="acct-opt" role="menuitemradio" aria-checked={o.key === value} onClick={() => { onPick(o.key); setOpen(false) }}>
+              <span className="av" style={{ background: o.bg, color: o.fg }}>{o.icon}</span>
+              <span className="who-t"><b>{o.title}</b><small>{o.desc}</small></span>
+              {o.key === value && <Ic n="check" s={18} />}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="who" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="av" style={{ background: cur.bg, color: cur.fg }}>{cur.icon}</span>
+          <span className="who-t"><b>{cur.title}</b><small>{cur.desc}</small></span>
+          <Ic n="chevron" s={18} />
+        </button>
       </div>
     </div>
   )
 }
 
-function BreakdownRow({ label, value, suffix }: { label: string; value: number; suffix?: string }) {
+/* ---------- App ---------- */
+
+const VIEWS: Record<View, (ctx: Ctx) => ReactNode> = {
+  estimar: (c) => <Estimar {...c} />,
+  medios: (c) => <Medios {...c} />,
+  pagos: (c) => <Pagos {...c} />,
+  saldo: (c) => <Saldo {...c} />,
+  liqs: (c) => <Liqs {...c} />,
+}
+
+function viewFromHash(role: Role): View {
+  const h = window.location.hash.slice(1) as View
+  return NAV[role].some((n) => n[0] === h) ? h : NAV[role][0][0]
+}
+
+export default function App() {
+  const [role, setRole] = useState<Role>('cliente')
+  const [view, setView] = useState<View>(() => viewFromHash('cliente'))
+  const [mode, setMode] = useState<ServerMode>('normal')
+  const [condId, setCondId] = useState(CONDS[0].id)
+  const [menu, setMenu] = useState<'mode' | 'acct' | null>(null)
+  const [sideOpen, setSideOpen] = useState(false)
+  const [toastState, setToastState] = useState<{ msg: string; undo?: () => void; n: number } | null>(null)
+  const ops = useOperaciones()
+
+  useEffect(() => {
+    const onHash = () => { setView(viewFromHash(role)); window.scrollTo(0, 0) }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [role])
+
+  useEffect(() => {
+    if (!toastState) return
+    const t = setTimeout(() => setToastState(null), 6000)
+    return () => clearTimeout(t)
+  }, [toastState])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setSideOpen(false); setMenu(null) } }
+    const onClick = () => setMenu(null)
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('click', onClick)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('click', onClick) }
+  }, [])
+
+  const toast: ToastFn = useCallback((msg, undo) => setToastState((t) => ({ msg, undo, n: (t?.n ?? 0) + 1 })), [])
+
+  function pickMode(m: ServerMode) {
+    if (m === mode) return
+    setServerMode(m)
+    setMode(m)
+    toast(`Respuesta del servidor: ${MODES.find((x) => x[0] === m)![1]}.`)
+  }
+
+  function pickRole(r: Role) {
+    setSideOpen(false)
+    if (r === role) return
+    const first = NAV[r][0][0]
+    setRole(r)
+    setView(first)
+    setCondId(CONDS[0].id)
+    window.location.hash = first
+    toast(`Entraste como ${ROLES.find((x) => x[0] === r)![1]}.`)
+  }
+
+  const ctx: Ctx = { ops, toast, role, condId: role === 'conductor' ? CONDS[0].id : condId, setCondId }
+
   return (
-    <div className="breakdown-row">
-      <span>{label}</span>
-      <strong>{suffix ? `${value}${suffix}` : formatCurrency(value)}</strong>
-    </div>
+    <>
+      <div className="top">
+        <button className="btn" type="button" aria-label="Abrir menú" aria-expanded={sideOpen} onClick={() => setSideOpen(!sideOpen)}><Ic n="menu" s={20} /></button>
+        <b>{TITLES[view]}</b>
+      </div>
+      <div className="shell">
+        <aside className={sideOpen ? 'open' : undefined} aria-label="Menú principal">
+          <div className="brand">
+            <div className="logo"><Ic n="card" s={22} /></div>
+            <div><b>Tarifas y pagos</b><span>Movilidad urbana</span></div>
+          </div>
+          <nav aria-label="Secciones">
+            {NAV[role].map(([k, n, i]) => (
+              <a key={k} className="nav" href={`#${k}`} aria-current={view === k ? 'page' : undefined} onClick={() => setSideOpen(false)}>
+                <Ic n={i} s={20} />{n}
+              </a>
+            ))}
+          </nav>
+          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 22 }}>
+            <Picker
+              caption="Respuesta del servidor"
+              label="Respuesta del servidor"
+              options={MODES.map(([key, title, desc, icon, bg, fg]) => ({ key, title, desc, icon: <Ic n={icon} s={18} />, bg, fg }))}
+              value={mode}
+              onPick={pickMode}
+              open={menu === 'mode'}
+              setOpen={(o) => setMenu(o ? 'mode' : null)}
+            />
+            <Picker
+              caption="Cuenta"
+              label="Cambiar de cuenta"
+              options={ROLES.map(([key, title, desc]) => ({ key, title, desc, icon: desc[0] }))}
+              value={role}
+              onPick={pickRole}
+              open={menu === 'acct'}
+              setOpen={(o) => setMenu(o ? 'acct' : null)}
+            />
+          </div>
+        </aside>
+        <main>
+          <div className={`col enter${view === 'estimar' ? ' wide' : ''}`} key={`${role}-${view}`} aria-live="polite">
+            {VIEWS[view](ctx)}
+          </div>
+        </main>
+      </div>
+      {toastState && (
+        <div className="toast" role="status" key={toastState.n}>
+          <Ic n="check" s={18} />
+          <span>{toastState.msg}</span>
+          {toastState.undo && (
+            <button className="btn" type="button" onClick={() => { toastState.undo?.(); setToastState(null) }}>Deshacer</button>
+          )}
+        </div>
+      )}
+    </>
   )
 }
-
-function paymentTypeLabel(type: PaymentMethodType | null) {
-  if (type === 'billetera_virtual') return 'Billetera virtual'
-  if (type === 'efectivo') return 'Efectivo'
-  if (type === 'tarjeta') return 'Tarjeta'
-  return 'No especificado'
-}
-
-function statusLabel(status: Payment['estado'] | Settlement['estado']) {
-  const labels: Record<string, string> = {
-    pendiente: 'Pendiente',
-    aprobado: 'Aprobado',
-    rechazado: 'Rechazado',
-    reembolsado: 'Reembolsado',
-    reembolsado_parcial: 'Reembolso parcial',
-    transferida: 'Transferida',
-    anulada: 'Anulada',
-  }
-  return labels[status] ?? status
-}
-
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: 'ARS',
-    maximumFractionDigits: 2,
-  }).format(value)
-}
-
-function formatDate(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? value
-    : new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium' }).format(date)
-}
-
-function shortId(value: string) {
-  return value.length > 14 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value
-}
-
-export default App

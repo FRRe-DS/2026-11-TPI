@@ -43,7 +43,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Correlation-ID"],
+    expose_headers=["X-Request-Id", "X-Correlation-ID"],
 )
 
 configurar_manejadores_errores(app)

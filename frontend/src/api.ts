@@ -154,10 +154,12 @@ async function requestJson<T>(
   signal?: AbortSignal,
   idempotencyKey?: string,
 ): Promise<T> {
-  const correlationId = crypto.randomUUID()
+  // Contrato oficial: X-Request-Id. RNF-14: X-Correlation-ID. Se envía el mismo UUID en ambos.
+  const requestId = crypto.randomUUID()
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json, application/problem+json')
-  headers.set('X-Correlation-ID', correlationId)
+  headers.set('X-Request-Id', requestId)
+  headers.set('X-Correlation-ID', requestId)
   if (init.body) headers.set('Content-Type', 'application/json')
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
 
@@ -174,11 +176,14 @@ async function requestJson<T>(
       0,
       'No se pudo conectar con M7',
       'Comprobá que la API esté activa y que VITE_API_URL apunte a su dirección.',
-      correlationId,
+      requestId,
     )
   }
 
-  const responseCorrelationId = response.headers.get('X-Correlation-ID') ?? correlationId
+  const responseRequestId =
+    response.headers.get('X-Request-Id') ??
+    response.headers.get('X-Correlation-ID') ??
+    requestId
   if (response.status === 204) return undefined as T
 
   const responseText = await response.text()
@@ -197,11 +202,11 @@ async function requestJson<T>(
       response.status,
       typeof problem?.title === 'string' ? problem.title : `Error HTTP ${response.status}`,
       problem ? formatDetail(problem.detail) || 'La solicitud fue rechazada por la API.' : 'La API devolvió un error sin detalles.',
-      responseCorrelationId,
+      responseRequestId,
     )
   }
   if (data === undefined) {
-    throw new ApiError(502, 'Respuesta inválida', 'La API devolvió una respuesta vacía o JSON inválido.', responseCorrelationId)
+    throw new ApiError(502, 'Respuesta inválida', 'La API devolvió una respuesta vacía o JSON inválido.', responseRequestId)
   }
   return data as T
 }
@@ -220,7 +225,7 @@ export function estimateFare(
 }
 
 export async function getPaymentMethods(clientId: string, signal?: AbortSignal, idempotencyKey?: string) {
-  const query = new URLSearchParams({ cliente_id: clientId })
+  const query = new URLSearchParams({ cliente_id: clientId, size: '100' })
   const page = await requestJson<Page<PaymentMethod>>(
     `/api/v1/medios-pago?${query}`,
     {},
@@ -258,7 +263,7 @@ export function removePaymentMethod(id: string, idempotencyKey?: string) {
 }
 
 export async function getPayments(clientId: string, signal?: AbortSignal, idempotencyKey?: string) {
-  const query = new URLSearchParams({ cliente_id: clientId })
+  const query = new URLSearchParams({ cliente_id: clientId, size: '100' })
   const page = await requestJson<Page<Payment>>(
     `/api/v1/pagos?${query}`,
     {},
@@ -277,8 +282,55 @@ export function getBalance(driverId: string, signal?: AbortSignal, idempotencyKe
   )
 }
 
+export type FareRule = {
+  id: string
+  tipo_vehiculo: 'auto' | 'moto'
+  tarifa_base: number
+  precio_por_km: number
+  precio_por_minuto: number
+  tarifa_minima: number
+  cargo_cancelacion: number
+  activa: boolean
+}
+
+export async function getActiveRules(signal?: AbortSignal) {
+  const query = new URLSearchParams({ solo_activas: 'true', size: '100' })
+  const page = await requestJson<Page<FareRule>>(`/api/v1/tarifas/reglas?${query}`, {}, signal)
+  return page.items
+}
+
+export function createSettlement(
+  body: { beneficiario_id: string; periodo_desde: string; periodo_hasta: string },
+  idempotencyKey?: string,
+) {
+  return requestJson<Settlement>(
+    '/api/v1/liquidaciones',
+    { method: 'POST', body: JSON.stringify(body) },
+    undefined,
+    idempotencyKey,
+  )
+}
+
+export function confirmTransfer(id: string, reference: string, idempotencyKey?: string) {
+  return requestJson<Settlement>(
+    `/api/v1/liquidaciones/${encodeURIComponent(id)}/transferencia`,
+    { method: 'POST', body: JSON.stringify({ referencia_transferencia: reference }) },
+    undefined,
+    idempotencyKey,
+  )
+}
+
+export function voidSettlement(id: string, idempotencyKey?: string) {
+  return requestJson<Settlement>(
+    `/api/v1/liquidaciones/${encodeURIComponent(id)}/anulacion`,
+    { method: 'POST' },
+    undefined,
+    idempotencyKey,
+  )
+}
+
 export async function getSettlements(driverId: string, signal?: AbortSignal, idempotencyKey?: string) {
-  const query = new URLSearchParams({ beneficiario_id: driverId })
+  const query = new URLSearchParams({ beneficiario_id: driverId, size: '100' })
   const page = await requestJson<Page<Settlement>>(
     `/api/v1/liquidaciones?${query}`,
     {},
