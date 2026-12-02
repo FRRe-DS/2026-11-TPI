@@ -213,10 +213,17 @@ function Head({ title, text, action }: { title: string; text: ReactNode; action?
 
 type EstResult = { fare: FareEstimate; veh: 'auto' | 'moto'; km: number; min: number; rule?: FareRule }
 
+const FREC: [string, string, string][] = [
+  ['Centro → Terminal', '4.2', '12'],
+  ['Costanera → UTN', '3.1', '10'],
+  ['Centro → Aeropuerto', '11.5', '22'],
+]
+
 function Estimar({ ops }: Ctx) {
   const [veh, setVeh] = useState<'auto' | 'moto'>('auto')
   const [km, setKm] = useState('6.4')
   const [min, setMin] = useState('15')
+  const [preset, setPreset] = useState<string | null>(null)
   const [rules, setRules] = useState<Partial<Record<'auto' | 'moto', FareRule>>>({})
   const [res, setRes] = useState<EstResult | null>(null)
   const total = useCountUp(res ? res.fare.desglose.total : null)
@@ -232,15 +239,26 @@ function Estimar({ ops }: Ctx) {
   const ok = pn(km) > 0 && pn(km) <= 200 && pn(min) > 0 && pn(min) <= 300
   const clean = (v: string) => v.replace(',', '.').replace(/[^\d.]/g, '')
 
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    if (!ok) return
-    const body = { tipo_vehiculo: veh, distancia_km: pn(km), duracion_estimada_min: pn(min) }
+  function runEstimate(distKm: number, durMin: number, tipoVeh: 'auto' | 'moto' = veh) {
+    const body = { tipo_vehiculo: tipoVeh, distancia_km: distKm, duracion_estimada_min: durMin }
     ops.run('est', {
       op: 'estimar', method: 'POST', path: '/api/v1/tarifas/estimaciones', wait: 'Calculando el precio…', cancellable: true,
       execute: (signal, key) => estimateFare(body, signal, key),
-      onOk: (fare) => setRes({ fare, veh, km: body.distancia_km, min: body.duracion_estimada_min, rule: rules[veh] }),
+      onOk: (fare) => setRes({ fare, veh: tipoVeh, km: body.distancia_km, min: body.duracion_estimada_min, rule: rules[tipoVeh] }),
     })
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!ok) return
+    runEstimate(pn(km), pn(min))
+  }
+
+  function pickPreset(name: string, nextKm: string, nextMin: string) {
+    setPreset(name)
+    setKm(nextKm)
+    setMin(nextMin)
+    runEstimate(pn(nextKm), pn(nextMin))
   }
 
   let right: ReactNode
@@ -293,18 +311,18 @@ function Estimar({ ops }: Ctx) {
           <div className="row">
             <div>
               <label className="lbl s" htmlFor="km">Distancia</label>
-              <div className="unit"><input className="in" id="km" inputMode="decimal" autoComplete="off" value={km} onChange={(e) => setKm(clean(e.target.value))} /><span>km</span></div>
+              <div className="unit"><input className="in" id="km" inputMode="decimal" autoComplete="off" value={km} onChange={(e) => { setPreset(null); setKm(clean(e.target.value)) }} /><span>km</span></div>
             </div>
             <div>
               <label className="lbl s" htmlFor="mi">Duración</label>
-              <div className="unit"><input className="in" id="mi" inputMode="numeric" autoComplete="off" value={min} onChange={(e) => setMin(clean(e.target.value))} /><span>min</span></div>
+              <div className="unit"><input className="in" id="mi" inputMode="numeric" autoComplete="off" value={min} onChange={(e) => { setPreset(null); setMin(clean(e.target.value)) }} /><span>min</span></div>
             </div>
           </div>
           <div>
             <span className="lbl s">Frecuentes</span>
-            <div className="chips">
-              {[['Centro → Terminal', '4.2', '12'], ['Costanera → UTN', '3.1', '10'], ['Centro → Aeropuerto', '11.5', '22']].map(([n, k, m]) => (
-                <button key={n} type="button" className="chip-btn" onClick={() => { setKm(k); setMin(m) }}>{n}</button>
+            <div className="chips" role="group" aria-label="Destinos frecuentes">
+              {FREC.map(([n, k, m]) => (
+                <button key={n} type="button" className="chip-btn" aria-pressed={preset === n} onClick={() => pickPreset(n, k, m)}>{n}</button>
               ))}
             </div>
           </div>
