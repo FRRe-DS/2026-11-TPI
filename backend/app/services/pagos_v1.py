@@ -30,7 +30,7 @@ from app.core.contrato_utils import (
 )
 from app.core.errors import ProblemaDominioError
 from app.core.metricas import medir_operacion_pago
-from app.core.rabbitmq import publicar_evento
+from app.core.rabbitmq import publicar_evento, publicar_evento_m8
 from app.core.trazabilidad import registrar_entidades_correlacion
 from app.core.security import es_rol_restringido, verificar_dueno_recurso
 from app.core.trazabilidad import obtener_contexto_correlacion
@@ -205,6 +205,7 @@ def crear_pago_v1(
     db.refresh(pago)
 
     if estado_inicial == "aprobado":
+        corr_id = obtener_contexto_correlacion().get("correlation_id")
         publicar_evento(
             event_type="pago.aprobado",
             data={
@@ -214,8 +215,19 @@ def crear_pago_v1(
                 "monto": float(pago.monto),
                 "metodo": pago.metodo,
             },
-            correlation_id=obtener_contexto_correlacion().get("correlation_id"),
+            correlation_id=corr_id,
             idempotency_key=idempotency_key,
+        )
+        publicar_evento_m8(
+            tipo="PAGO_CAPTURADO",
+            pago_id=pago.id,
+            viaje_id=pago.viaje_id,
+            reserva_id=pago.reserva_id,
+            destinatarios=[{"usuarioId": pago.cliente_id, "rol": "CLIENTE"}],
+            monto=float(pago.monto),
+            moneda=pago.moneda,
+            idempotency_key=idempotency_key,
+            correlation_id=corr_id,
         )
 
     return pago.to_dict()
@@ -352,6 +364,8 @@ def procesar_webhook_pasarela_v1(
     db.refresh(pago)
 
     evento = "pago.aprobado" if datos.estado == "aprobado" else "pago.fallido"
+    corr_id = obtener_contexto_correlacion().get("correlation_id")
+    idemp_webhook = f"webhook-{pago.id}-{datos.referencia_externa}"
     publicar_evento(
         event_type=evento,
         data={
@@ -363,9 +377,34 @@ def procesar_webhook_pasarela_v1(
             "estado": pago.estado,
             "referencia_externa": pago.referencia_externa,
         },
-        correlation_id=obtener_contexto_correlacion().get("correlation_id"),
-        idempotency_key=f"webhook-{pago.id}-{datos.referencia_externa}",
+        correlation_id=corr_id,
+        idempotency_key=idemp_webhook,
     )
+    if datos.estado == "aprobado":
+        publicar_evento_m8(
+            tipo="PAGO_CAPTURADO",
+            pago_id=pago.id,
+            viaje_id=pago.viaje_id,
+            reserva_id=pago.reserva_id,
+            destinatarios=[{"usuarioId": pago.cliente_id, "rol": "CLIENTE"}],
+            monto=float(pago.monto),
+            moneda=pago.moneda,
+            idempotency_key=idemp_webhook,
+            correlation_id=corr_id,
+        )
+    else:
+        publicar_evento_m8(
+            tipo="PAGO_FALLIDO",
+            pago_id=pago.id,
+            viaje_id=pago.viaje_id,
+            reserva_id=pago.reserva_id,
+            destinatarios=[{"usuarioId": pago.cliente_id, "rol": "CLIENTE"}],
+            monto=float(pago.monto),
+            moneda=pago.moneda,
+            motivo="Pago rechazado por la pasarela",
+            idempotency_key=idemp_webhook,
+            correlation_id=corr_id,
+        )
 
     return pago.to_dict()
 
@@ -631,6 +670,7 @@ def reembolsar_pago_v1(
     db.commit()
     db.refresh(reembolso)
 
+    corr_id = obtener_contexto_correlacion().get("correlation_id")
     publicar_evento(
         event_type="pago.reintegrado",
         data={
@@ -640,8 +680,20 @@ def reembolsar_pago_v1(
             "estado_pago": pago.estado,
             "motivo": datos.motivo,
         },
-        correlation_id=obtener_contexto_correlacion().get("correlation_id"),
+        correlation_id=corr_id,
         idempotency_key=idempotency_key,
+    )
+    publicar_evento_m8(
+        tipo="REINTEGRO_REGISTRADO",
+        pago_id=pago.id,
+        viaje_id=pago.viaje_id,
+        reserva_id=pago.reserva_id,
+        destinatarios=[{"usuarioId": pago.cliente_id, "rol": "CLIENTE"}],
+        monto=float(monto_reembolso),
+        moneda=pago.moneda,
+        motivo=datos.motivo,
+        idempotency_key=idempotency_key,
+        correlation_id=corr_id,
     )
 
     return reembolso.to_dict()
