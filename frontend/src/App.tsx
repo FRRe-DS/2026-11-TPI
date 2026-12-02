@@ -29,11 +29,12 @@ type Role = 'cliente' | 'conductor' | 'operador'
 type View = 'estimar' | 'medios' | 'pagos' | 'saldo' | 'liqs'
 type IconName = keyof typeof ICONS
 
-// Identidades de demostración. En producción salen del token de Keycloak.
+// Identidades de demostración: cliente y conductor1 son los usuarios cliente-e2e y
+// conductor-e2e de realm-config/ds-2026-realm.json. En producción salen del token de Keycloak.
 const CLIENTE_ID = '11111111-1111-4111-8111-111111111111'
 const CONDS: { id: string; name: string }[] = [
   { id: '22222222-2222-4222-8222-222222222222', name: 'conductor1 · Juan Pérez' },
-  { id: '33333333-3333-4333-8333-333333333333', name: 'conductor2 · Ana Gómez' },
+  { id: '44444444-4444-4444-8444-444444444444', name: 'conductor2 · Ana Gómez' },
 ]
 const ROLES: [Role, string, string][] = [
   ['cliente', 'cliente1', 'Cliente'],
@@ -155,7 +156,7 @@ function OpBox({ id, ops }: { id: string; ops: Operaciones }) {
       <div className="meta">
         <span>Estado</span><code>{p.status || 'sin conexión'}</code>
         <span>Recurso</span><code>{b.spec.method} {b.spec.path}</code>
-        {p.correlationId && <><span>X-Correlation-ID</span><code>{p.correlationId}</code></>}
+        {p.correlationId && <><span>X-Request-Id</span><code>{p.correlationId}</code></>}
         {isErr && <><span>Idempotency-Key</span><code>{b.key}</code></>}
       </div>
       <div className="acts">
@@ -394,7 +395,11 @@ function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; e
   const [alias, setAlias] = useState('')
   const [u4, setU4] = useState('')
   const [pred, setPred] = useState(false)
-  const tarjetaRepetida = tipo === 'tarjeta' && /^\d{4}$/.test(u4) && existentes.some((m) => m.tipo === 'tarjeta' && m.ultimos_4 === u4)
+  // Misma tarjeta = mismos últimos 4 y mismo alias. Solo los 4 dígitos no alcanzan:
+  // un cliente puede tener una Visa y una Mastercard que terminen igual.
+  const normalizar = (v?: string | null) => (v ?? '').trim().toLocaleLowerCase('es')
+  const tarjetaRepetida = tipo === 'tarjeta' && /^\d{4}$/.test(u4) && alias.trim() !== ''
+    && existentes.some((m) => m.tipo === 'tarjeta' && m.ultimos_4 === u4 && normalizar(m.alias) === normalizar(alias))
   const valid = (tipo === 'efectivo' ? !tieneEfectivo : alias.trim()) && (tipo !== 'tarjeta' || /^\d{4}$/.test(u4)) && !tarjetaRepetida
 
   useEffect(() => () => ops.close('medio'), [ops.close])
@@ -441,7 +446,7 @@ function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; e
           <div>
             <label className="lbl" htmlFor="u4">Últimos 4 dígitos</label>
             <input className="in" id="u4" inputMode="numeric" maxLength={4} placeholder="0000" style={{ maxWidth: 150 }} autoComplete="off" value={u4} onChange={(e) => setU4(e.target.value.replace(/\D/g, ''))} />
-            {tarjetaRepetida && <p className="hint" style={{ marginTop: 8 }}>Ya tenés una tarjeta terminada en {u4}.</p>}
+            {tarjetaRepetida && <p className="hint" style={{ marginTop: 8 }}>Ya tenés la tarjeta "{alias.trim()}" terminada en {u4}.</p>}
           </div>
         )}
         <label style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44 }}>

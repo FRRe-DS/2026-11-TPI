@@ -17,8 +17,8 @@ export const setServerMode = (mode: ServerMode) => { serverMode = mode }
 const PROB: Record<SimOp, { rej: [number, string, string]; dep: string }> = {
   estimar: { rej: [422, 'Datos fuera de rango', 'La distancia supera el máximo permitido para estimar un viaje urbano.'], dep: 'El servicio de rutas (M4) no respondió a tiempo.' },
   consulta: { rej: [403, 'Acceso denegado', 'Tu cuenta no tiene permiso para ver estos datos.'], dep: 'La base de datos de M7 tardó demasiado en responder.' },
-  medio: { rej: [422, 'Medio de pago rechazado', 'La pasarela no aceptó esta tarjeta. Revisá los datos o probá con otro medio.'], dep: 'La pasarela de pagos no respondió a tiempo.' },
-  baja: { rej: [409, 'No se puede dar de baja', 'Hay un pago pendiente asociado a este medio. Podrás darlo de baja cuando se resuelva.'], dep: 'La pasarela de pagos no respondió a tiempo.' },
+  medio: { rej: [400, 'Solicitud inválida', 'Los datos del medio de pago no tienen el formato esperado. Revisalos y probá de nuevo.'], dep: 'La pasarela de pagos no respondió a tiempo.' },
+  baja: { rej: [404, 'Medio de pago no encontrado', 'No existe un medio de pago con ese identificador.'], dep: 'La pasarela de pagos no respondió a tiempo.' },
   liq: { rej: [409, 'Período ya liquidado', 'Ya existe una liquidación para ese conductor en esas fechas.'], dep: 'La base de datos de M7 tardó demasiado en responder.' },
   transf: { rej: [409, 'La liquidación cambió de estado', 'Otra persona la modificó recién. Actualizá la lista y volvé a intentar.'], dep: 'El servicio de transferencias no respondió a tiempo.' },
 }

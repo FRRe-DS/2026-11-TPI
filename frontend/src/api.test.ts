@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, createIdempotentAttempt, estimateFare } from './api'
+import { ApiError, createIdempotentAttempt, estimateFare, getPaymentMethods, getPayments } from './api'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -59,7 +59,59 @@ describe('API request handling', () => {
     expect(keys).toEqual([attempt.idempotencyKey, attempt.idempotencyKey])
   })
 
-  it('surfaces RFC 9457 title, detail, and X-Correlation-ID', async () => {
+  it('sends the same UUID in X-Request-Id and X-Correlation-ID', async () => {
+    let sent: Headers | undefined
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent = new Headers(init?.headers)
+      return new Response(JSON.stringify({ page: 0, size: 100, total_elementos: 0, total_paginas: 0, items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+
+    await getPayments('11111111-1111-4111-8111-111111111111')
+
+    const requestId = sent?.get('X-Request-Id')
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(sent?.get('X-Correlation-ID')).toBe(requestId)
+  })
+
+  it('prefers X-Request-Id over X-Correlation-ID in error responses', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      type: 'about:blank',
+      title: 'No encontrado',
+      status: 404,
+    }), {
+      status: 404,
+      headers: {
+        'Content-Type': 'application/problem+json',
+        'X-Request-Id': 'req-prueba-1',
+        'X-Correlation-ID': 'corr-prueba-otro',
+      },
+    })))
+
+    const error = await getPayments('11111111-1111-4111-8111-111111111111').catch((value: unknown) => value)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ status: 404, correlationId: 'req-prueba-1' })
+  })
+
+  it('requests up to 100 items per page (contract maximum)', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ page: 0, size: 100, total_elementos: 0, total_paginas: 0, items: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await getPaymentMethods('11111111-1111-4111-8111-111111111111')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('size=100'),
+      expect.anything(),
+    )
+  })
+
+  it('falls back to X-Correlation-ID: surfaces RFC 9457 title, detail, and the ID', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
       type: 'about:blank',
       title: 'Solicitud inválida',

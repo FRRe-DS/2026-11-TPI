@@ -1452,8 +1452,6 @@ paths:
           $ref: '#/components/responses/NoAutenticado'
         '403':
           $ref: '#/components/responses/SinPermiso'
-        '409':
-          $ref: '#/components/responses/Conflicto'
         '413':
           $ref: '#/components/responses/CuerpoDemasiadoGrande'
         '415':

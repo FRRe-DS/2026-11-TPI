@@ -12,7 +12,7 @@ Reglas clave del contrato v1.1.0:
 - Un `CLIENTE` solo accede y modifica sus propios medios (`sub == cliente_id`).
 """
 from datetime import datetime
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Dict, Optional
 import uuid
 
 from sqlalchemy import func, select
@@ -21,13 +21,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.clients.pasarela import pasarela_client
 from app.core.contrato_utils import PaginacionParams, construir_pagina
-from app.core.errors import ProblemaDominioError
 from app.core.security import es_rol_restringido, verificar_dueno_recurso
 from app.models.medios_pago import MedioPagoContrato
 from app.models.pagos import MovimientoPago, PagoContrato
 from app.schemas.medios_pago import MedioPagoCambiosV1, MedioPagoNuevoV1
-
-TIPO_MEDIO_DUPLICADO = "/errores/medio-pago-duplicado"
 
 
 def _verificar_acceso_medio_pago(usuario: Dict[str, Any], cliente_id: str) -> None:
@@ -89,46 +86,6 @@ def resolver_metodo_cargo_cancelacion(cliente_id: str, db: Session) -> Optional[
     return None
 
 
-def _verificar_medio_no_duplicado(
-    datos: MedioPagoNuevoV1, existentes: Sequence[MedioPagoContrato]
-) -> None:
-    """
-    Impide registrar dos veces el mismo medio activo para un cliente (409):
-    - Efectivo: como máximo uno por cliente.
-    - Tarjeta: no se repite la misma tarjeta (mismo token de pasarela o mismos últimos 4).
-    - Billetera virtual: no se repite el mismo token de pasarela.
-    """
-    for existente in existentes:
-        if datos.tipo == "efectivo" and existente.tipo == "efectivo":
-            raise ProblemaDominioError(
-                status=409,
-                title="El efectivo ya está registrado",
-                detail="El cliente ya tiene efectivo como medio de pago.",
-                tipo=TIPO_MEDIO_DUPLICADO,
-            )
-        mismo_token = (
-            datos.token_pasarela is not None
-            and existente.token_pasarela == datos.token_pasarela
-        )
-        misma_tarjeta = (
-            datos.tipo == "tarjeta"
-            and existente.tipo == "tarjeta"
-            and existente.ultimos_4 == datos.ultimos_4
-        )
-        if mismo_token or misma_tarjeta:
-            es_tarjeta = datos.tipo == "tarjeta"
-            raise ProblemaDominioError(
-                status=409,
-                title="La tarjeta ya está registrada" if es_tarjeta else "El medio de pago ya está registrado",
-                detail=(
-                    f"El cliente ya tiene una tarjeta terminada en {datos.ultimos_4}."
-                    if es_tarjeta
-                    else "El cliente ya tiene registrada esta billetera virtual."
-                ),
-                tipo=TIPO_MEDIO_DUPLICADO,
-            )
-
-
 def registrar_medio_pago_v1(
     datos: MedioPagoNuevoV1,
     usuario: Dict[str, Any],
@@ -146,8 +103,6 @@ def registrar_medio_pago_v1(
         )
         .with_for_update()
     ).all()
-
-    _verificar_medio_no_duplicado(datos, existentes)
 
     sera_predeterminado = True if not existentes else bool(datos.predeterminado)
     if sera_predeterminado:
