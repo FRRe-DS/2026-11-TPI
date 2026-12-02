@@ -37,6 +37,31 @@ def _verificar_acceso_medio_pago(usuario: Dict[str, Any], cliente_id: str) -> No
         )
 
 
+def obtener_token_pasarela_activo(
+    cliente_id: str, metodo: str, db: Session
+) -> Optional[str]:
+    """
+    Devuelve el `token_pasarela` del medio vigente del cliente para `metodo`
+    (primero el predeterminado, luego el más reciente). Uso interno del backend:
+    el token nunca se serializa en respuestas (RNF-19).
+    """
+    medio = db.scalar(
+        select(MedioPagoContrato)
+        .where(
+            MedioPagoContrato.cliente_id == cliente_id,
+            MedioPagoContrato.tipo == metodo,
+            MedioPagoContrato.activo.is_(True),
+            MedioPagoContrato.token_pasarela.is_not(None),
+        )
+        .order_by(
+            MedioPagoContrato.predeterminado.desc(),
+            MedioPagoContrato.creado_en.desc(),
+            MedioPagoContrato.id.desc(),
+        )
+    )
+    return medio.token_pasarela if medio is not None else None
+
+
 def resolver_metodo_pago_viaje(cliente_id: str, db: Session) -> str:
     """
     Resuelve el método para un pago sin `metodo` explícito (contrato v1.1.0):
@@ -141,16 +166,20 @@ def registrar_medio_pago_v1(
         actor = str(usuario.get("sub") or "sistema")
         for cargo in cargos_pendientes:
             try:
-                pasarela_client.autorizar(
+                resultado = pasarela_client.autorizar(
                     viaje_id=str(cargo.viaje_id or cargo.reserva_id or cargo.id),
                     cliente_id=cliente_id_str,
                     monto=float(cargo.monto),
                     idempotency_key=f"cargo-medio-{cargo.id}-{nuevo.id}",
+                    token_pasarela=datos.token_pasarela,
+                    external_reference=cargo.id,
+                    descripcion=f"Cargo por cancelación M7 {cargo.id}",
                 )
             except Exception:
                 db.rollback()
                 raise
             cargo.metodo = datos.tipo
+            cargo.referencia_externa = (resultado or {}).get("referencia_externa")
             cargo.actualizado_en = ahora
             db.add(
                 MovimientoPago(

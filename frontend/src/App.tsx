@@ -21,6 +21,8 @@ import {
   type Settlement,
 } from './api'
 import { setServerMode, useOperaciones, type Operaciones, type ServerMode } from './operaciones'
+import MercadoPagoCardBrick, { type TarjetaTokenizada } from './components/MercadoPagoCardBrick'
+import { mpPublicKey } from './mercadopago'
 import './App.css'
 
 /* ---------- datos fijos de la demo ---------- */
@@ -395,6 +397,10 @@ function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; e
   const [alias, setAlias] = useState('')
   const [u4, setU4] = useState('')
   const [pred, setPred] = useState(false)
+  // Con VITE_MP_PUBLIC_KEY la tarjeta se tokeniza con el Brick de Mercado Pago (Sandbox).
+  const mpKey = mpPublicKey()
+  const [manual, setManual] = useState(false)
+  const usarBrick = tipo === 'tarjeta' && mpKey !== '' && !manual
   // Misma tarjeta = mismos últimos 4 y mismo alias. Solo los 4 dígitos no alcanzan:
   // un cliente puede tener una Visa y una Mastercard que terminen igual.
   const normalizar = (v?: string | null) => (v ?? '').trim().toLocaleLowerCase('es')
@@ -404,23 +410,32 @@ function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; e
 
   useEffect(() => () => ops.close('medio'), [ops.close])
 
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    if (!valid) return
+  function guardar(token_pasarela?: string, ultimos_4 = u4) {
     const body = {
       cliente_id: CLIENTE_ID,
       tipo,
       alias: tipo === 'efectivo' ? 'Efectivo' : alias.trim(),
       predeterminado: pred,
-      // La pasarela tokeniza la tarjeta; en la demo se genera un token de prueba.
-      ...(tipo !== 'efectivo' ? { token_pasarela: `tok_demo_${crypto.randomUUID()}` } : {}),
-      ...(tipo === 'tarjeta' ? { ultimos_4: u4 } : {}),
+      // Sin Mercado Pago la demo genera un token de prueba; con el Brick llega `mp|token|medio`.
+      ...(tipo !== 'efectivo' ? { token_pasarela: token_pasarela ?? `tok_demo_${crypto.randomUUID()}` } : {}),
+      ...(tipo === 'tarjeta' ? { ultimos_4 } : {}),
     }
     ops.run('medio', {
       op: 'medio', method: 'POST', path: '/api/v1/medios-pago', wait: 'Guardando en la pasarela…',
       execute: (_s, key) => registerPaymentMethod(body, key),
       onOk: onSaved,
     })
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!valid || usarBrick) return
+    guardar()
+  }
+
+  function onTarjetaMp(tarjeta: TarjetaTokenizada) {
+    if (!valid || ops.busy('medio')) return
+    guardar(tarjeta.token_pasarela, tarjeta.ultimos_4 ?? u4)
   }
 
   return (
@@ -449,6 +464,17 @@ function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; e
             {tarjetaRepetida && <p className="hint" style={{ marginTop: 8 }}>Ya tenés la tarjeta "{alias.trim()}" terminada en {u4}.</p>}
           </div>
         )}
+        {tipo === 'tarjeta' && mpKey !== '' && (
+          <div style={{ display: 'grid', gap: 8, minWidth: 0 }}>
+            {usarBrick && <p className="note">Modo prueba (Sandbox) de Mercado Pago: usá tarjetas de prueba, no tarjetas reales.</p>}
+            <button type="button" className="chip-btn" style={{ justifySelf: 'start' }} aria-pressed={manual} onClick={() => setManual((m) => !m)}>
+              {manual ? 'Usar Mercado Pago' : 'Cargar en modo manual'}
+            </button>
+            {usarBrick && (valid
+              ? <MercadoPagoCardBrick publicKey={mpKey} onToken={onTarjetaMp} disabled={ops.busy('medio')} />
+              : <p className="note">Completá el nombre y los últimos 4 dígitos para cargar la tarjeta en Mercado Pago.</p>)}
+          </div>
+        )}
         <label style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44 }}>
           <input type="checkbox" checked={pred} onChange={(e) => setPred(e.target.checked)} style={{ width: 20, height: 20, accentColor: 'var(--acc)' }} />
           Usarlo por defecto
@@ -456,7 +482,7 @@ function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; e
         <OpBox id="medio" ops={ops} />
         <div className="acts" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn sec" onClick={onClose}>Cerrar</button>
-          <button type="submit" className="btn pri" disabled={!valid || ops.busy('medio')}>Guardar</button>
+          {!usarBrick && <button type="submit" className="btn pri" disabled={!valid || ops.busy('medio')}>Guardar</button>}
         </div>
       </form>
     </Modal>

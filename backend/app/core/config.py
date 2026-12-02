@@ -49,6 +49,22 @@ class Settings:
     # Si PASARELA_PAGO_URL está vacía, M7 opera en modo simulado local.
     PASARELA_PAGO_URL: str = os.getenv("PASARELA_PAGO_URL", "").strip()
     WEBHOOK_PASARELA_SECRET: str = os.getenv("WEBHOOK_PASARELA_SECRET", "").strip()
+
+    # Adaptador de Mercado Pago (RNF-06). `auto`: se activa si PASARELA_PAGO_URL apunta a
+    # mercadopago.com y hay MP_ACCESS_TOKEN. `generica`: contrato propio /autorizaciones.
+    PASARELA_PROVEEDOR: str = os.getenv("PASARELA_PROVEEDOR", "auto").strip().lower()
+    MP_ACCESS_TOKEN: str = os.getenv("MP_ACCESS_TOKEN", "").strip()
+    MP_WEBHOOK_SECRET: str = os.getenv("MP_WEBHOOK_SECRET", "").strip()
+    MP_NOTIFICATION_URL: str = os.getenv("MP_NOTIFICATION_URL", "").strip()
+    MP_CAPTURE_INMEDIATO: bool = os.getenv("MP_CAPTURE_INMEDIATO", "true").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    # RNF-19: M7 no guarda emails reales; en Sandbox usar el email del comprador de prueba.
+    MP_DEFAULT_PAYER_EMAIL: str = os.getenv(
+        "MP_DEFAULT_PAYER_EMAIL", "comprador.prueba@m7.tpi.local"
+    ).strip()
     M4_UBICACION_URL: str = os.getenv("M4_UBICACION_URL", "").strip()
     M6_VIAJES_URL: str = os.getenv("M6_VIAJES_URL", "").strip()
     M8_NOTIFICACIONES_URL: str = os.getenv("M8_NOTIFICACIONES_URL", "").strip()
