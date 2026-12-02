@@ -105,6 +105,10 @@ class Settings:
     RABBITMQ_PASSWORD: str = os.getenv("RABBITMQ_PASSWORD", "guest")
     RABBITMQ_VHOST: str = os.getenv("RABBITMQ_VHOST", "/")
     RABBITMQ_EXCHANGE: str = os.getenv("RABBITMQ_EXCHANGE", "transporte.eventos")
+    RABBITMQ_M8_EXCHANGE: str = os.getenv("RABBITMQ_M8_EXCHANGE", "movilidad.eventos")
+    RABBITMQ_M8_APP_ID: str = os.getenv(
+        "RABBITMQ_M8_APP_ID", "m7-tarifas-pagos-liquidaciones"
+    )
     RABBITMQ_M6_EXCHANGE: str = os.getenv("RABBITMQ_M6_EXCHANGE", "m6.events")
     RABBITMQ_M6_QUEUE: str = os.getenv("RABBITMQ_M6_QUEUE", "m7.trips")
     RABBITMQ_M6_ROUTING_KEYS: str = os.getenv(
