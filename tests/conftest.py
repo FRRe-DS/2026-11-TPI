@@ -1,7 +1,15 @@
+import os
 import sys
 from decimal import Decimal
 from pathlib import Path
 import pytest
+
+# Aislar los tests del `.env` local: `load_dotenv()` no pisa variables ya definidas, así que
+# vaciarlas acá (antes de importar la app) deja la pasarela en modo simulado aunque el `.env`
+# apunte a Mercado Pago. Sin esto, los tests fallan o hasta cobran contra el Sandbox real.
+# Los tests de Mercado Pago construyen su propio cliente con `httpx.MockTransport`.
+for _variable in ("PASARELA_PAGO_URL", "PASARELA_PROVEEDOR", "MP_ACCESS_TOKEN", "MP_WEBHOOK_SECRET", "MP_NOTIFICATION_URL"):
+    os.environ[_variable] = ""
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker

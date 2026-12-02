@@ -121,6 +121,24 @@ def test_modos_simulado_y_generico_conservan_comportamiento():
     assert rutas == ["/autorizaciones"]
 
 
+@pytest.mark.parametrize(
+    "url, esperado",
+    [
+        ("https://api.mercadopago.com", True),
+        ("https://API.MercadoPago.com/v1", True),
+        ("https://mercadopago.com", True),
+        ("https://evil.com/mercadopago.com", False),
+        ("https://mercadopago.com.evil.com", False),
+        ("https://notmercadopago.com", False),
+        ("https://evil.com/?u=api.mercadopago.com", False),
+    ],
+)
+def test_modo_auto_valida_el_host_y_no_una_subcadena(url, esperado):
+    """CodeQL py/incomplete-url-substring-sanitization: el token no sale a otro host."""
+    cliente = PasarelaPagoClient(base_url=url, proveedor="auto", access_token=ACCESS_TOKEN)
+    assert cliente.es_mercadopago is esperado
+
+
 def test_autorizar_envia_headers_y_body_de_mercadopago(monkeypatch):
     monkeypatch.setattr(settings, "MP_NOTIFICATION_URL", "https://m7.example/api/v1/pagos/webhooks/mercadopago")
     monkeypatch.setattr(settings, "MP_CAPTURE_INMEDIATO", True)

@@ -13,13 +13,16 @@ Todos los modos externos usan `ClienteHttpResiliente`: timeout configurable,
 reintentos con backoff exponencial (429/5xx), Circuit Breaker (503 RFC 9457 con
 `Retry-After`) y propagación de headers de correlación.
 """
+import logging
 from typing import Any, Callable, Dict, Optional
+from urllib.parse import urlparse
 
 from fastapi import HTTPException
 import httpx
 
 from app.core.config import settings
 from app.core.resiliencia import CircuitBreaker, ClienteHttpResiliente
+from app.core.trazabilidad import redactar_texto_sensible
 
 # Estados de un pago en Mercado Pago -> estado M7
 MP_ESTADOS_APROBADOS = frozenset({"approved"})
@@ -30,6 +33,46 @@ PREFIJO_TOKEN_MP = "mp"
 PAYMENT_METHOD_ID_FALLBACK = "visa"
 
 DETALLE_RECHAZO = "M7_PASARELA_RECHAZO_OPERACION"
+
+DOMINIO_MP = "mercadopago.com"
+
+logger = logging.getLogger("m7.clients.pasarela")
+
+
+def _registrar_error_mp(metodo: str, ruta: str, respuesta: httpx.Response) -> None:
+    """
+    Deja en el log el motivo de un 4xx/5xx de Mercado Pago (mensaje y códigos de `cause`),
+    redactado (RNF-19): sin él, un 400 por un dato mal configurado es indistinguible de un rechazo.
+    """
+    try:
+        cuerpo = respuesta.json()
+    except ValueError:
+        cuerpo = {}
+    if not isinstance(cuerpo, dict):
+        cuerpo = {}
+    causas = cuerpo.get("cause") if isinstance(cuerpo.get("cause"), list) else []
+    detalle_causas = "; ".join(
+        f"{c.get('code')}: {c.get('description')}" for c in causas if isinstance(c, dict)
+    )
+    logger.warning(
+        redactar_texto_sensible(
+            f"Mercado Pago {metodo} {ruta} -> {respuesta.status_code}: "
+            f"{cuerpo.get('message') or cuerpo.get('error') or 'sin mensaje'}"
+            + (f" [{detalle_causas}]" if detalle_causas else "")
+        )
+    )
+
+
+def _es_host_mercadopago(url: str) -> bool:
+    """
+    True si el host de `url` es mercadopago.com o un subdominio suyo.
+
+    Compara el host parseado (no una subcadena de la URL), así
+    `https://evil.com/mercadopago.com` o `https://mercadopago.com.evil.com`
+    no activan el modo Mercado Pago ni reciben el access token.
+    """
+    host = (urlparse((url or "").strip()).hostname or "").lower()
+    return host == DOMINIO_MP or host.endswith("." + DOMINIO_MP)
 
 
 def parsear_token_pasarela(
@@ -142,7 +185,7 @@ class PasarelaPagoClient:
             return True
         return (
             self.proveedor == "auto"
-            and "mercadopago.com" in self.base_url.lower()
+            and _es_host_mercadopago(self.base_url)
             and bool(self.access_token)
         )
 
@@ -218,6 +261,7 @@ class PasarelaPagoClient:
             headers=self._mp_headers(idempotency_key),
         )
         if respuesta.status_code >= 400:
+            _registrar_error_mp(metodo, ruta, respuesta)
             raise HTTPException(status_code=422, detail=DETALLE_RECHAZO)
         if not respuesta.content:
             return {}
