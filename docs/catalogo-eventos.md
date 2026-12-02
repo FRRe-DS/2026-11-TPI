@@ -19,7 +19,7 @@ Cada mensaje debe respetar la siguiente envoltura estándar:
   "idempotency_key": "cap-550e8400-e29b-41d4-a716-446655440000",
   "data": {}
 }
-
+```
 
 ### Descripción de campos del Envelope
 
@@ -165,6 +165,138 @@ Cada mensaje debe respetar la siguiente envoltura estándar:
   "neto": 12750.0,
   "moneda": "ARS",
   "estado": "pendiente"
+}
+```
+
+---
+
+## 3.7 Integración Oficial con M8 (`movilidad.eventos` — Formato `EventoEntrada`)
+
+Además de conservar el exchange interno `transporte.eventos` (`snake_case`, para compatibilidad con tests/CI/E2E existentes), M7 publica los eventos de negocio de `/api/v1/pagos` y `/api/v1/liquidaciones` hacia el exchange oficial acordado con **M8 (Notificaciones y Comprobantes)** en formato estricto **`EventoEntrada`** (`camelCase`, `additionalProperties: false` en todos los niveles).
+
+### Transporte y Propiedades AMQP
+
+| Propiedad | Valor |
+| :--- | :--- |
+| **Exchange** | `movilidad.eventos` (`RABBITMQ_M8_EXCHANGE`), tipo `topic`, `durable=True` |
+| **`content_type`** | `application/json` |
+| **`delivery_mode`** | `2` (mensaje persistente) |
+| **`app_id`** | `m7-tarifas-pagos-liquidaciones` (`RABBITMQ_M8_APP_ID`) |
+| **`message_id`** | UUID de `eventoId` (clave de idempotencia en M8) |
+| **Header `X-Request-Id`** | Correlación (`correlation_id`) propagada cuando está disponible |
+
+### Routing Keys y Disparadores en M7 (`pagos_v1.py` y `liquidaciones_v1.py`)
+
+| `tipo` (`EventoEntrada`) | `routing_key` | Rol destinatario | Disparador en M7 |
+| :--- | :--- | :--- | :--- |
+| `PAGO_CAPTURADO` | `pago.capturado` | `CLIENTE` | `POST /api/v1/pagos` en `efectivo` (aprobado en el acto) o `POST /api/v1/pagos/webhooks/pasarela` con `estado=aprobado` (incluye cargos por cancelación aprobados) |
+| `REINTEGRO_REGISTRADO` | `reintegro.registrado` | `CLIENTE` | `POST /api/v1/pagos/{pago_id}/reembolsos` (parcial o total) |
+| `PAGO_FALLIDO` | `pago.fallido` | `CLIENTE` | `POST /api/v1/pagos/webhooks/pasarela` con `estado=rechazado` (pagos y cargos por cancelación) |
+| `LIQUIDACION_TRANSFERIDA` | `liquidacion.transferida` | `CONDUCTOR` | `POST /api/v1/liquidaciones/{liquidacion_id}/transferencia` |
+
+### Reglas Estrictas del Contrato `EventoEntrada` (`additionalProperties: false`)
+
+- **Campos permitidos en raíz:** `eventoId` (UUID), `tipo`, `origen` (`"M7"`), `ocurridoEn` (ISO 8601 UTC con `Z`), al menos uno de `viajeId` / `reservaId` / `pagoId` (UUIDs), `destinatarios` (1 a 5) y `detalle` (opcional). **No se envían claves en `snake_case`, `tripId`, `liquidacionId` ni propiedades con valor `null`.**
+- **`reservaId` sin `viajeId`:** cuando un cargo por cancelación corresponde a una reserva sin viaje asociado, M7 envía `pagoId` y `reservaId`, y **omite** `viajeId` del JSON.
+- **`LIQUIDACION_TRANSFERIDA`:** para respetar `additionalProperties: false` y `anyOf: [viajeId, reservaId, pagoId]`, M7 referencia el primer `pagoId` liquidado (`liq.pago_ids[0]`) e informa la referencia de transferencia dentro de `detalle.motivo`.
+- **Contactos y privacidad (RNF-05 / RNF-19):** M7 no almacena ni recibe `email` ni `telefono` de clientes ni conductores; envía únicamente `usuarioId` y `rol` (`CLIENTE` o `CONDUCTOR`) para que M8 resuelva el contacto contra M2/M3.
+
+### Ejemplos de Mensajes Emitidos por M7 hacia `movilidad.eventos`
+
+#### `pago.capturado` (`PAGO_CAPTURADO` — pago de viaje)
+```json
+{
+  "eventoId": "c4e8a1b2-9d3f-4b6e-a7c5-3e2f1d0b9a86",
+  "tipo": "PAGO_CAPTURADO",
+  "origen": "M7",
+  "ocurridoEn": "2026-12-02T16:10:00Z",
+  "viajeId": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+  "pagoId": "e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b",
+  "destinatarios": [
+    {
+      "usuarioId": "b7d3e1a2-4c5f-4a8b-9e6d-2f1c3a5b7d90",
+      "rol": "CLIENTE"
+    }
+  ],
+  "detalle": {
+    "importe": {
+      "monto": 4500.5,
+      "moneda": "ARS"
+    }
+  }
+}
+```
+
+#### `pago.capturado` (`PAGO_CAPTURADO` — cargo por cancelación de reserva sin `viajeId`)
+```json
+{
+  "eventoId": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "tipo": "PAGO_CAPTURADO",
+  "origen": "M7",
+  "ocurridoEn": "2026-12-02T16:15:00Z",
+  "reservaId": "8a2e4c1f-5d3b-4f7a-b9e0-1c6d2f8a4e57",
+  "pagoId": "f1e2d3c4-b5a6-4978-8a9b-1c2d3e4f5a6b",
+  "destinatarios": [
+    {
+      "usuarioId": "b7d3e1a2-4c5f-4a8b-9e6d-2f1c3a5b7d90",
+      "rol": "CLIENTE"
+    }
+  ],
+  "detalle": {
+    "importe": {
+      "monto": 400.0,
+      "moneda": "ARS"
+    }
+  }
+}
+```
+
+#### `reintegro.registrado` (`REINTEGRO_REGISTRADO`)
+```json
+{
+  "eventoId": "7d6e5f4a-3b2c-41d0-9e8f-1a2b3c4d5e6f",
+  "tipo": "REINTEGRO_REGISTRADO",
+  "origen": "M7",
+  "ocurridoEn": "2026-12-02T16:20:00Z",
+  "viajeId": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+  "pagoId": "e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b",
+  "destinatarios": [
+    {
+      "usuarioId": "b7d3e1a2-4c5f-4a8b-9e6d-2f1c3a5b7d90",
+      "rol": "CLIENTE"
+    }
+  ],
+  "detalle": {
+    "motivo": "Ajuste por desvío en ruta",
+    "importe": {
+      "monto": 250.0,
+      "moneda": "ARS"
+    }
+  }
+}
+```
+
+#### `pago.fallido` (`PAGO_FALLIDO`) y `liquidacion.transferida` (`LIQUIDACION_TRANSFERIDA`)
+```json
+{
+  "eventoId": "11223344-5566-4778-899a-aabbccddeeff",
+  "tipo": "LIQUIDACION_TRANSFERIDA",
+  "origen": "M7",
+  "ocurridoEn": "2026-12-02T16:25:00Z",
+  "pagoId": "e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b",
+  "destinatarios": [
+    {
+      "usuarioId": "770e8400-e29b-41d4-a716-446655440111",
+      "rol": "CONDUCTOR"
+    }
+  ],
+  "detalle": {
+    "motivo": "Liquidación transferida (ref: TRF-2026-0099)",
+    "importe": {
+      "monto": 12750.0,
+      "moneda": "ARS"
+    }
+  }
 }
 ```
 

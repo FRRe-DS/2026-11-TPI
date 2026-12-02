@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.contrato_utils import PaginacionParams, construir_pagina
 from app.core.errors import ProblemaDominioError
-from app.core.rabbitmq import publicar_evento
+from app.core.rabbitmq import publicar_evento, publicar_evento_m8
 from app.core.security import es_rol_restringido, verificar_dueno_recurso
 from app.core.trazabilidad import obtener_contexto_correlacion
 from app.models.liquidaciones import LiquidacionContrato
@@ -274,6 +274,8 @@ def confirmar_transferencia_v1(
     db.commit()
     db.refresh(liq)
 
+    corr_id = obtener_contexto_correlacion().get("correlation_id")
+    idemp_transf = f"liq-transf-{liq.id}"
     publicar_evento(
         event_type="liquidacion.transferida",
         data={
@@ -282,8 +284,19 @@ def confirmar_transferencia_v1(
             "monto_neto": float(liq.monto_neto),
             "referencia_transferencia": liq.referencia_transferencia,
         },
-        correlation_id=obtener_contexto_correlacion().get("correlation_id"),
-        idempotency_key=f"liq-transf-{liq.id}",
+        correlation_id=corr_id,
+        idempotency_key=idemp_transf,
+    )
+    pago_referencia_id = str(liq.pago_ids[0]) if liq.pago_ids else str(liq.id)
+    publicar_evento_m8(
+        tipo="LIQUIDACION_TRANSFERIDA",
+        pago_id=pago_referencia_id,
+        destinatarios=[{"usuarioId": liq.beneficiario_id, "rol": "CONDUCTOR"}],
+        monto=max(0.0, float(liq.monto_neto)),
+        moneda=liq.moneda,
+        motivo=f"Liquidación transferida (ref: {liq.referencia_transferencia})",
+        idempotency_key=idemp_transf,
+        correlation_id=corr_id,
     )
 
     return liq.to_dict()

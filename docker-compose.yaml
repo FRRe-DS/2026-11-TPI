@@ -122,6 +122,8 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       RABBITMQ_VHOST: /
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-transporte.eventos}
+      RABBITMQ_M8_EXCHANGE: ${RABBITMQ_M8_EXCHANGE:-movilidad.eventos}
+      RABBITMQ_M8_APP_ID: ${RABBITMQ_M8_APP_ID:-m7-tarifas-pagos-liquidaciones}
       RABBITMQ_M6_EXCHANGE: ${RABBITMQ_M6_EXCHANGE:-m6.events}
       RABBITMQ_M6_QUEUE: ${RABBITMQ_M6_QUEUE:-m7.trips}
       RABBITMQ_M6_ROUTING_KEYS: ${RABBITMQ_M6_ROUTING_KEYS:-trip.created,trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado}
@@ -192,6 +194,8 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       RABBITMQ_VHOST: /
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-transporte.eventos}
+      RABBITMQ_M8_EXCHANGE: ${RABBITMQ_M8_EXCHANGE:-movilidad.eventos}
+      RABBITMQ_M8_APP_ID: ${RABBITMQ_M8_APP_ID:-m7-tarifas-pagos-liquidaciones}
       RABBITMQ_M6_EXCHANGE: ${RABBITMQ_M6_EXCHANGE:-m6.events}
       RABBITMQ_M6_QUEUE: ${RABBITMQ_M6_QUEUE:-m7.trips}
       RABBITMQ_M6_ROUTING_KEYS: ${RABBITMQ_M6_ROUTING_KEYS:-trip.created,trip.completed,trip.cancelled,viaje.finalizado,viaje.cancelado}
