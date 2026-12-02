@@ -81,7 +81,7 @@ services:
     image: grafana/otel-lgtm:latest
     container_name: m7_observabilidad
     ports:
-      - "3000:3000" # Grafana
+      - "3001:3000" # Grafana
       - "4317:4317" # OTLP gRPC
       - "4318:4318" # OTLP HTTP
 
