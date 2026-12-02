@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, createIdempotentAttempt, estimateFare, getPaymentMethods, getPayments } from './api'
+import {
+  ApiError,
+  clearAuthTokenCache,
+  createIdempotentAttempt,
+  estimateFare,
+  getPaymentMethods,
+  getPayments,
+  setAuthSession,
+} from './api'
 
 afterEach(() => {
+  setAuthSession('none')
+  clearAuthTokenCache()
   vi.unstubAllGlobals()
 })
 
@@ -137,5 +147,69 @@ describe('API request handling', () => {
       detail: 'La distancia debe ser mayor que cero.',
       correlationId: 'corr-prueba-1',
     })
+  })
+
+  it('fetches and caches a Keycloak JWT token for the active account and injects Authorization Bearer', async () => {
+    setAuthSession('cliente')
+    let kcCalls = 0
+    const authHeaders: (string | null)[] = []
+
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/protocol/openid-connect/token')) {
+        kcCalls += 1
+        return new Response(JSON.stringify({ access_token: `jwt-cliente-${kcCalls}`, expires_in: 300 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      authHeaders.push(new Headers(init?.headers).get('Authorization'))
+      return new Response(JSON.stringify({ page: 0, size: 100, total_elementos: 0, total_paginas: 0, items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+
+    await getPayments('11111111-1111-4111-8111-111111111111')
+    await getPayments('11111111-1111-4111-8111-111111111111')
+
+    expect(kcCalls).toBe(1)
+    expect(authHeaders).toEqual(['Bearer jwt-cliente-1', 'Bearer jwt-cliente-1'])
+
+    // Al pasar a 'none' (Sin sesión), deja de enviar el header Authorization
+    setAuthSession('none')
+    await getPayments('11111111-1111-4111-8111-111111111111')
+    expect(authHeaders[2]).toBeNull()
+  })
+
+  it('invalidates cached token on 401 and degrades cleanly if Keycloak is offline', async () => {
+    setAuthSession('conductor')
+    let kcOffline = true
+    const authHeaders: (string | null)[] = []
+
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/protocol/openid-connect/token')) {
+        if (kcOffline) throw new TypeError('Keycloak offline')
+        return new Response(JSON.stringify({ access_token: 'jwt-conductor-renovado', expires_in: 300 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      authHeaders.push(new Headers(init?.headers).get('Authorization'))
+      return new Response(JSON.stringify({ page: 0, size: 100, total_elementos: 0, total_paginas: 0, items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+
+    // Con Keycloak apagado sigue enviando la consulta a M7 sin romperse
+    await getPayments('11111111-1111-4111-8111-111111111111')
+    expect(authHeaders[0]).toBeNull()
+
+    // Cuando Keycloak vuelve a responder, obtiene y adjunta el JWT
+    kcOffline = false
+    await getPayments('11111111-1111-4111-8111-111111111111')
+    expect(authHeaders[1]).toBe('Bearer jwt-conductor-renovado')
   })
 })

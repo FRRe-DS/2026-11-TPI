@@ -10,8 +10,10 @@ import {
   getSettlements,
   registerPaymentMethod,
   removePaymentMethod,
+  setAuthSession,
   updatePaymentMethod,
   voidSettlement,
+  type AuthSession,
   type Balance,
   type FareEstimate,
   type FareRule,
@@ -26,21 +28,25 @@ import './App.css'
 /* ---------- datos fijos de la demo ---------- */
 
 type Role = 'cliente' | 'conductor' | 'operador'
+type AccountId = Role | 'sin_sesion'
 type View = 'estimar' | 'medios' | 'pagos' | 'saldo' | 'liqs'
 type IconName = keyof typeof ICONS
 
-// Identidades de demostración: cliente y conductor1 son los usuarios cliente-e2e y
-// conductor-e2e de realm-config/ds-2026-realm.json. En producción salen del token de Keycloak.
+// Identidades de demostración vinculadas a los usuarios reales de Keycloak en
+// realm-config/ds-2026-realm.json (cliente-e2e, conductor-e2e y operador-e2e).
 const CLIENTE_ID = '11111111-1111-4111-8111-111111111111'
 const CONDS: { id: string; name: string }[] = [
   { id: '22222222-2222-4222-8222-222222222222', name: 'conductor1 · Juan Pérez' },
   { id: '44444444-4444-4444-8444-444444444444', name: 'conductor2 · Ana Gómez' },
 ]
-const ROLES: [Role, string, string][] = [
-  ['cliente', 'cliente1', 'Cliente'],
-  ['conductor', 'conductor1', 'Conductor'],
-  ['operador', 'operador1', 'Operador'],
+const ACCOUNTS: [AccountId, string, string][] = [
+  ['cliente', 'cliente1', 'Cliente · JWT Keycloak'],
+  ['conductor', 'conductor1', 'Conductor · JWT Keycloak'],
+  ['operador', 'operador1', 'Operador · JWT Keycloak'],
+  ['sin_sesion', 'Sin sesión', 'Sin token · Probar 401'],
 ]
+const roleFromAccount = (a: AccountId): Role => (a === 'sin_sesion' ? 'cliente' : a)
+const authFromAccount = (a: AccountId): AuthSession => (a === 'sin_sesion' ? 'none' : a)
 const MODES: [ServerMode, string, string, IconName, string, string][] = [
   ['normal', 'Normal', 'Todo responde bien', 'check', 'var(--accSoft)', 'var(--acc)'],
   ['rechazo', 'Rechazo', 'Regla de negocio, 4xx', 'alert', 'var(--warnBg)', 'var(--warn)'],
@@ -207,10 +213,17 @@ function Head({ title, text, action }: { title: string; text: ReactNode; action?
 
 type EstResult = { fare: FareEstimate; veh: 'auto' | 'moto'; km: number; min: number; rule?: FareRule }
 
+const FREC: [string, string, string][] = [
+  ['Centro → Terminal', '4.2', '12'],
+  ['Costanera → UTN', '3.1', '10'],
+  ['Centro → Aeropuerto', '11.5', '22'],
+]
+
 function Estimar({ ops }: Ctx) {
   const [veh, setVeh] = useState<'auto' | 'moto'>('auto')
   const [km, setKm] = useState('6.4')
   const [min, setMin] = useState('15')
+  const [preset, setPreset] = useState<string | null>(null)
   const [rules, setRules] = useState<Partial<Record<'auto' | 'moto', FareRule>>>({})
   const [res, setRes] = useState<EstResult | null>(null)
   const total = useCountUp(res ? res.fare.desglose.total : null)
@@ -226,15 +239,26 @@ function Estimar({ ops }: Ctx) {
   const ok = pn(km) > 0 && pn(km) <= 200 && pn(min) > 0 && pn(min) <= 300
   const clean = (v: string) => v.replace(',', '.').replace(/[^\d.]/g, '')
 
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    if (!ok) return
-    const body = { tipo_vehiculo: veh, distancia_km: pn(km), duracion_estimada_min: pn(min) }
+  function runEstimate(distKm: number, durMin: number, tipoVeh: 'auto' | 'moto' = veh) {
+    const body = { tipo_vehiculo: tipoVeh, distancia_km: distKm, duracion_estimada_min: durMin }
     ops.run('est', {
       op: 'estimar', method: 'POST', path: '/api/v1/tarifas/estimaciones', wait: 'Calculando el precio…', cancellable: true,
       execute: (signal, key) => estimateFare(body, signal, key),
-      onOk: (fare) => setRes({ fare, veh, km: body.distancia_km, min: body.duracion_estimada_min, rule: rules[veh] }),
+      onOk: (fare) => setRes({ fare, veh: tipoVeh, km: body.distancia_km, min: body.duracion_estimada_min, rule: rules[tipoVeh] }),
     })
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!ok) return
+    runEstimate(pn(km), pn(min))
+  }
+
+  function pickPreset(name: string, nextKm: string, nextMin: string) {
+    setPreset(name)
+    setKm(nextKm)
+    setMin(nextMin)
+    runEstimate(pn(nextKm), pn(nextMin))
   }
 
   let right: ReactNode
@@ -287,18 +311,18 @@ function Estimar({ ops }: Ctx) {
           <div className="row">
             <div>
               <label className="lbl s" htmlFor="km">Distancia</label>
-              <div className="unit"><input className="in" id="km" inputMode="decimal" autoComplete="off" value={km} onChange={(e) => setKm(clean(e.target.value))} /><span>km</span></div>
+              <div className="unit"><input className="in" id="km" inputMode="decimal" autoComplete="off" value={km} onChange={(e) => { setPreset(null); setKm(clean(e.target.value)) }} /><span>km</span></div>
             </div>
             <div>
               <label className="lbl s" htmlFor="mi">Duración</label>
-              <div className="unit"><input className="in" id="mi" inputMode="numeric" autoComplete="off" value={min} onChange={(e) => setMin(clean(e.target.value))} /><span>min</span></div>
+              <div className="unit"><input className="in" id="mi" inputMode="numeric" autoComplete="off" value={min} onChange={(e) => { setPreset(null); setMin(clean(e.target.value)) }} /><span>min</span></div>
             </div>
           </div>
           <div>
             <span className="lbl s">Frecuentes</span>
-            <div className="chips">
-              {[['Centro → Terminal', '4.2', '12'], ['Costanera → UTN', '3.1', '10'], ['Centro → Aeropuerto', '11.5', '22']].map(([n, k, m]) => (
-                <button key={n} type="button" className="chip-btn" onClick={() => { setKm(k); setMin(m) }}>{n}</button>
+            <div className="chips" role="group" aria-label="Destinos frecuentes">
+              {FREC.map(([n, k, m]) => (
+                <button key={n} type="button" className="chip-btn" aria-pressed={preset === n} onClick={() => pickPreset(n, k, m)}>{n}</button>
               ))}
             </div>
           </div>
@@ -519,12 +543,16 @@ function Pagos({ ops }: Ctx) {
 /* ---------- Saldo ---------- */
 
 function CondSel({ role, condId, setCondId }: Ctx) {
-  if (role !== 'operador') return null
+  if (role !== 'operador' && role !== 'conductor') return null
   return (
     <div style={{ maxWidth: 340 }}>
       <label className="lbl" htmlFor="cond">Conductor</label>
       <select className="in" id="cond" value={condId} onChange={(e) => setCondId(e.target.value)}>
-        {CONDS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        {CONDS.map((c, idx) => (
+          <option key={c.id} value={c.id}>
+            {c.name}{role === 'conductor' && idx > 0 ? ' (otro conductor)' : ''}
+          </option>
+        ))}
       </select>
     </div>
   )
@@ -802,7 +830,11 @@ function viewFromHash(role: Role): View {
 }
 
 export default function App() {
-  const [role, setRole] = useState<Role>('cliente')
+  const [account, setAccount] = useState<AccountId>(() => {
+    setAuthSession('cliente')
+    return 'cliente'
+  })
+  const role = roleFromAccount(account)
   const [view, setView] = useState<View>(() => viewFromHash('cliente'))
   const [mode, setMode] = useState<ServerMode>('normal')
   const [condId, setCondId] = useState(CONDS[0].id)
@@ -840,18 +872,21 @@ export default function App() {
     toast(`Respuesta del servidor: ${MODES.find((x) => x[0] === m)![1]}.`)
   }
 
-  function pickRole(r: Role) {
+  function pickAccount(next: AccountId) {
     setSideOpen(false)
-    if (r === role) return
-    const first = NAV[r][0][0]
-    setRole(r)
+    if (next === account) return
+    const nextRole = roleFromAccount(next)
+    setAuthSession(authFromAccount(next))
+    const first = nextRole === role ? view : NAV[nextRole][0][0]
+    setAccount(next)
     setView(first)
     setCondId(CONDS[0].id)
     window.location.hash = first
-    toast(`Entraste como ${ROLES.find((x) => x[0] === r)![1]}.`)
+    const label = ACCOUNTS.find((x) => x[0] === next)![1]
+    toast(next === 'sin_sesion' ? 'Sesión cerrada: las consultas irán sin token JWT.' : `Entraste como ${label}.`)
   }
 
-  const ctx: Ctx = { ops, toast, role, condId: role === 'conductor' ? CONDS[0].id : condId, setCondId }
+  const ctx: Ctx = { ops, toast, role, condId, setCondId }
 
   return (
     <>
@@ -885,16 +920,16 @@ export default function App() {
             <Picker
               caption="Cuenta"
               label="Cambiar de cuenta"
-              options={ROLES.map(([key, title, desc]) => ({ key, title, desc, icon: desc[0] }))}
-              value={role}
-              onPick={pickRole}
+              options={ACCOUNTS.map(([key, title, desc]) => ({ key, title, desc, icon: key === 'sin_sesion' ? '!' : desc[0] }))}
+              value={account}
+              onPick={pickAccount}
               open={menu === 'acct'}
               setOpen={(o) => setMenu(o ? 'acct' : null)}
             />
           </div>
         </aside>
         <main>
-          <div className={`col enter${view === 'estimar' ? ' wide' : ''}`} key={`${role}-${view}`} aria-live="polite">
+          <div className={`col enter${view === 'estimar' ? ' wide' : ''}`} key={`${account}-${view}`} aria-live="polite">
             {VIEWS[view](ctx)}
           </div>
         </main>
