@@ -10,8 +10,10 @@ import {
   getSettlements,
   registerPaymentMethod,
   removePaymentMethod,
+  setAuthSession,
   updatePaymentMethod,
   voidSettlement,
+  type AuthSession,
   type Balance,
   type FareEstimate,
   type FareRule,
@@ -26,21 +28,25 @@ import './App.css'
 /* ---------- datos fijos de la demo ---------- */
 
 type Role = 'cliente' | 'conductor' | 'operador'
+type AccountId = Role | 'sin_sesion'
 type View = 'estimar' | 'medios' | 'pagos' | 'saldo' | 'liqs'
 type IconName = keyof typeof ICONS
 
-// Identidades de demostración: cliente y conductor1 son los usuarios cliente-e2e y
-// conductor-e2e de realm-config/ds-2026-realm.json. En producción salen del token de Keycloak.
+// Identidades de demostración vinculadas a los usuarios reales de Keycloak en
+// realm-config/ds-2026-realm.json (cliente-e2e, conductor-e2e y operador-e2e).
 const CLIENTE_ID = '11111111-1111-4111-8111-111111111111'
 const CONDS: { id: string; name: string }[] = [
   { id: '22222222-2222-4222-8222-222222222222', name: 'conductor1 · Juan Pérez' },
   { id: '44444444-4444-4444-8444-444444444444', name: 'conductor2 · Ana Gómez' },
 ]
-const ROLES: [Role, string, string][] = [
-  ['cliente', 'cliente1', 'Cliente'],
-  ['conductor', 'conductor1', 'Conductor'],
-  ['operador', 'operador1', 'Operador'],
+const ACCOUNTS: [AccountId, string, string][] = [
+  ['cliente', 'cliente1', 'Cliente · JWT Keycloak'],
+  ['conductor', 'conductor1', 'Conductor · JWT Keycloak'],
+  ['operador', 'operador1', 'Operador · JWT Keycloak'],
+  ['sin_sesion', 'Sin sesión', 'Sin token · Probar 401'],
 ]
+const roleFromAccount = (a: AccountId): Role => (a === 'sin_sesion' ? 'cliente' : a)
+const authFromAccount = (a: AccountId): AuthSession => (a === 'sin_sesion' ? 'none' : a)
 const MODES: [ServerMode, string, string, IconName, string, string][] = [
   ['normal', 'Normal', 'Todo responde bien', 'check', 'var(--accSoft)', 'var(--acc)'],
   ['rechazo', 'Rechazo', 'Regla de negocio, 4xx', 'alert', 'var(--warnBg)', 'var(--warn)'],
@@ -519,12 +525,16 @@ function Pagos({ ops }: Ctx) {
 /* ---------- Saldo ---------- */
 
 function CondSel({ role, condId, setCondId }: Ctx) {
-  if (role !== 'operador') return null
+  if (role !== 'operador' && role !== 'conductor') return null
   return (
     <div style={{ maxWidth: 340 }}>
       <label className="lbl" htmlFor="cond">Conductor</label>
       <select className="in" id="cond" value={condId} onChange={(e) => setCondId(e.target.value)}>
-        {CONDS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        {CONDS.map((c, idx) => (
+          <option key={c.id} value={c.id}>
+            {c.name}{role === 'conductor' && idx > 0 ? ' (otro conductor)' : ''}
+          </option>
+        ))}
       </select>
     </div>
   )
@@ -802,7 +812,11 @@ function viewFromHash(role: Role): View {
 }
 
 export default function App() {
-  const [role, setRole] = useState<Role>('cliente')
+  const [account, setAccount] = useState<AccountId>(() => {
+    setAuthSession('cliente')
+    return 'cliente'
+  })
+  const role = roleFromAccount(account)
   const [view, setView] = useState<View>(() => viewFromHash('cliente'))
   const [mode, setMode] = useState<ServerMode>('normal')
   const [condId, setCondId] = useState(CONDS[0].id)
@@ -840,18 +854,21 @@ export default function App() {
     toast(`Respuesta del servidor: ${MODES.find((x) => x[0] === m)![1]}.`)
   }
 
-  function pickRole(r: Role) {
+  function pickAccount(next: AccountId) {
     setSideOpen(false)
-    if (r === role) return
-    const first = NAV[r][0][0]
-    setRole(r)
+    if (next === account) return
+    const nextRole = roleFromAccount(next)
+    setAuthSession(authFromAccount(next))
+    const first = nextRole === role ? view : NAV[nextRole][0][0]
+    setAccount(next)
     setView(first)
     setCondId(CONDS[0].id)
     window.location.hash = first
-    toast(`Entraste como ${ROLES.find((x) => x[0] === r)![1]}.`)
+    const label = ACCOUNTS.find((x) => x[0] === next)![1]
+    toast(next === 'sin_sesion' ? 'Sesión cerrada: las consultas irán sin token JWT.' : `Entraste como ${label}.`)
   }
 
-  const ctx: Ctx = { ops, toast, role, condId: role === 'conductor' ? CONDS[0].id : condId, setCondId }
+  const ctx: Ctx = { ops, toast, role, condId, setCondId }
 
   return (
     <>
@@ -885,16 +902,16 @@ export default function App() {
             <Picker
               caption="Cuenta"
               label="Cambiar de cuenta"
-              options={ROLES.map(([key, title, desc]) => ({ key, title, desc, icon: desc[0] }))}
-              value={role}
-              onPick={pickRole}
+              options={ACCOUNTS.map(([key, title, desc]) => ({ key, title, desc, icon: key === 'sin_sesion' ? '!' : desc[0] }))}
+              value={account}
+              onPick={pickAccount}
               open={menu === 'acct'}
               setOpen={(o) => setMenu(o ? 'acct' : null)}
             />
           </div>
         </aside>
         <main>
-          <div className={`col enter${view === 'estimar' ? ' wide' : ''}`} key={`${role}-${view}`} aria-live="polite">
+          <div className={`col enter${view === 'estimar' ? ' wide' : ''}`} key={`${account}-${view}`} aria-live="polite">
             {VIEWS[view](ctx)}
           </div>
         </main>

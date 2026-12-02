@@ -27,10 +27,11 @@ Interfaz responsive en React + TypeScript para las APIs de tarifas, medios de pa
 El diseño sigue la maqueta "M7 Tarifas y Pagos": menú fijo a la izquierda, una columna de trabajo y, en el teléfono, barra superior con menú desplegable.
 
 - **Cliente** (`cliente1`): estimar viaje, medios de pago (alta, predeterminado, baja) y mis pagos con filtros por estado.
-- **Conductor** (`conductor1`): mi saldo y liquidaciones.
+- **Conductor** (`conductor1`): mi saldo y liquidaciones (si elige otro conductor en el selector, la API rechaza con `403 Sin permiso`).
 - **Operador** (`operador1`): liquidaciones y saldos de cualquier conductor; generar, marcar transferida y anular.
+- **Sin sesión**: envía las consultas sin token Bearer para demostrar el rechazo `401 No autenticado` (RFC 9457) cuando `AUTH_DISABLED=false`.
 
-Las cuentas usan IDs fijos de demostración definidos en `src/App.tsx`: el cliente (`11111111-…`) y conductor1 (`22222222-…`) son los usuarios `cliente-e2e` y `conductor-e2e` de `realm-config/ds-2026-realm.json`; conductor2 (`44444444-…`) es solo de demo. En producción, integrá OIDC/Keycloak y derivá los IDs de la identidad autenticada. La API debe correr con `AUTH_DISABLED=true` mientras el front no tenga login.
+Al cambiar de cuenta (`cliente1`, `conductor1`, `operador1`), la app obtiene y cachea en memoria un JWT RS256 real contra los clientes públicos de Keycloak (`VITE_KEYCLOAK_URL`, realm `VITE_KEYCLOAK_REALM`: `cliente-e2e`, `conductor-e2e` y `operador-e2e` de `realm-config/ds-2026-realm.json`), permitiendo operar con `AUTH_DISABLED=false` sin exponer secretos de servidor en el navegador. Si Keycloak no está levantado (desarrollo aislado con `AUTH_DISABLED=true`), degrada sin bloquear las solicitudes.
 
 Al agregar una tarjeta o billetera, el front genera un `token_pasarela` de prueba (`tok_demo_…`): en una integración real lo entrega la pasarela.
 
