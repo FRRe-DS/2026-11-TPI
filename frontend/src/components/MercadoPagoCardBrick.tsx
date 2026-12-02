@@ -29,6 +29,10 @@ export default function MercadoPagoCardBrick({ publicKey, onToken, disabled }: P
   useEffect(() => {
     let cancelado = false
     let controller: MpBrickController | null = null
+    // Con una public key inválida el SDK no avisa: si no está listo a tiempo, se ofrece el modo manual.
+    const limite = window.setTimeout(() => {
+      if (!cancelado) setEstado((e) => (e === 'cargando' ? 'error' : e))
+    }, 15000)
 
     cargarSdkMercadoPago()
       .then(async () => {
@@ -60,6 +64,7 @@ export default function MercadoPagoCardBrick({ publicKey, onToken, disabled }: P
 
     return () => {
       cancelado = true
+      window.clearTimeout(limite)
       if (controller) void controller.unmount()
     }
   }, [publicKey, containerId])
