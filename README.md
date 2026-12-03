@@ -38,6 +38,14 @@ Nos integramos con los módulos de Clientes (M2), Solicitudes (M5), Viajes (M6) 
 
 ---
 
+## ⚙️ DevOps
+
+El trabajo de DevOps sobre este módulo está documentado en la siguiente bitácora:
+
+📒 **[Bitácora TPI DevOps](https://docs.google.com/document/d/14XJ-0KGC0pLvHALp6r6SGuVEUnhSInEj8MNiF35w47o/edit?usp=sharing)**
+
+---
+
 ## 🛠️ Guía de Inicio Rápido
 
 ### 1. Variables de Entorno
