@@ -31,3 +31,5 @@ htmlcov/
 
 #Demo de la expo
 node_modules/
+
+docker-compose.integracion-*.yaml
