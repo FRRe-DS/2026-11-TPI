@@ -1,7 +1,8 @@
 from datetime import datetime
-from typing import Any, Dict, Literal, Optional
+import uuid
+from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 EstadoPago = Literal[
     "autorizado",
@@ -166,3 +167,146 @@ class ReintegroResponse(BaseModel):
         examples=[500.0],
     )
     idempotency_key: str
+
+
+# ==============================================================================
+# Esquemas del contrato oficial /api/v1/pagos y /api/v1/cargos-cancelacion (Etapa 3)
+# ==============================================================================
+
+class PagoNuevoV1(BaseModel):
+    """Solicitud de registro de pago de un viaje según el contrato oficial v1.1.0."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    viaje_id: uuid.UUID
+    reserva_id: Optional[uuid.UUID] = None
+    cliente_id: uuid.UUID
+    beneficiario_id: uuid.UUID
+    monto: float = Field(..., gt=0, examples=[3000.0])
+    metodo: Optional[Literal["tarjeta", "efectivo", "billetera_virtual"]] = Field(
+        default=None,
+        description="Opcional. Si no llega, M7 usa el medio predeterminado del cliente o efectivo.",
+    )
+
+
+class PagoV1(BaseModel):
+    """Representación oficial de un pago o cargo por cancelación."""
+
+    id: str
+    concepto: Literal["viaje", "cargo_cancelacion"]
+    viaje_id: Optional[str] = None
+    reserva_id: Optional[str] = None
+    cliente_id: str
+    beneficiario_id: Optional[str] = None
+    monto: float
+    monto_reembolsado: float
+    moneda: Literal["ARS"] = "ARS"
+    metodo: Optional[Literal["tarjeta", "efectivo", "billetera_virtual"]] = None
+    estado: Literal[
+        "pendiente",
+        "aprobado",
+        "rechazado",
+        "reembolsado",
+        "reembolsado_parcial",
+    ]
+    referencia_externa: Optional[str] = None
+    creado_en: datetime
+    actualizado_en: datetime
+
+
+class PaginaPagosV1(BaseModel):
+    """Página de pagos."""
+
+    page: int
+    size: int
+    total_elementos: int
+    total_paginas: int
+    items: List[PagoV1]
+
+
+class AvisoPasarelaV1(BaseModel):
+    """Notificación entrante desde la pasarela de pago (webhook)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    referencia_externa: str = Field(..., min_length=1)
+    pago_id: uuid.UUID
+    estado: Literal["aprobado", "rechazado"]
+
+
+class CargoCancelacionNuevoV1(BaseModel):
+    """Solicitud de cargo fijo por cancelación (no acepta efectivo)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    viaje_id: Optional[uuid.UUID] = None
+    reserva_id: Optional[uuid.UUID] = None
+    cliente_id: uuid.UUID
+    tipo_vehiculo: Literal["auto", "moto"]
+    metodo: Optional[Literal["tarjeta", "billetera_virtual"]] = Field(
+        default=None,
+        description="Opcional. No se acepta efectivo; si se omite, M7 usa tarjeta o billetera del cliente.",
+    )
+    motivo: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("tipo_vehiculo", mode="before")
+    @classmethod
+    def normalizar_vehiculo(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def validar_identificador_viaje_o_reserva(self) -> "CargoCancelacionNuevoV1":
+        if self.viaje_id is None and self.reserva_id is None:
+            raise ValueError("Debe informar al menos viaje_id o reserva_id.")
+        return self
+
+
+class MovimientoV1(BaseModel):
+    """Movimiento auditable de un pago."""
+
+    id: str
+    pago_id: str
+    tipo: Literal["registro", "aprobacion", "rechazo", "reembolso"]
+    monto: float
+    fecha: datetime
+    actor: str
+    detalle: Optional[str] = None
+
+
+class PaginaMovimientosV1(BaseModel):
+    """Página de movimientos de un pago."""
+
+    page: int
+    size: int
+    total_elementos: int
+    total_paginas: int
+    items: List[MovimientoV1]
+
+
+class ReembolsoNuevoV1(BaseModel):
+    """Solicitud de reembolso total o parcial."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    monto: Optional[float] = Field(default=None, gt=0)
+    motivo: str = Field(..., min_length=1, max_length=500)
+
+
+class ReembolsoV1(BaseModel):
+    """Representación de un reembolso registrado."""
+
+    id: str
+    pago_id: str
+    monto: float
+    motivo: str
+    creado_en: datetime
+
+
+class PaginaReembolsosV1(BaseModel):
+    """Página de reembolsos de un pago."""
+
+    page: int
+    size: int
+    total_elementos: int
+    total_paginas: int
+    items: List[ReembolsoV1]

@@ -1,7 +1,15 @@
+import os
 import sys
 from decimal import Decimal
 from pathlib import Path
 import pytest
+
+# Aislar los tests del `.env` local: `load_dotenv()` no pisa variables ya definidas, así que
+# vaciarlas acá (antes de importar la app) deja la pasarela en modo simulado aunque el `.env`
+# apunte a Mercado Pago. Sin esto, los tests fallan o hasta cobran contra el Sandbox real.
+# Los tests de Mercado Pago construyen su propio cliente con `httpx.MockTransport`.
+for _variable in ("PASARELA_PAGO_URL", "PASARELA_PROVEEDOR", "MP_ACCESS_TOKEN", "MP_WEBHOOK_SECRET", "MP_NOTIFICATION_URL"):
+    os.environ[_variable] = ""
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -14,7 +22,8 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.db.session import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import ParametroTarifa  # noqa: E402
+from app.models import ParametroTarifa, ReglaTarifa  # noqa: E402
+from app.core.config import settings  # noqa: E402
 from app.core.redis import establecer_cliente_redis_para_tests  # noqa: E402
 from app.core.rabbitmq import limpiar_eventos_en_memoria  # noqa: E402
 
@@ -62,6 +71,46 @@ def _seed_tarifas(session) -> None:
         )
         session.commit()
 
+    reglas_existentes = session.scalars(select(ReglaTarifa)).all()
+    if not reglas_existentes:
+        session.add_all(
+            [
+                ReglaTarifa(
+                    tipo_vehiculo="auto",
+                    tarifa_base=Decimal("500.00"),
+                    precio_por_km=Decimal("150.00"),
+                    precio_por_minuto=Decimal("50.00"),
+                    tarifa_minima=Decimal("800.00"),
+                    cargo_cancelacion=Decimal("400.00"),
+                    activa=True,
+                ),
+                ReglaTarifa(
+                    tipo_vehiculo="moto",
+                    tarifa_base=Decimal("350.00"),
+                    precio_por_km=Decimal("100.00"),
+                    precio_por_minuto=Decimal("35.00"),
+                    tarifa_minima=Decimal("500.00"),
+                    cargo_cancelacion=Decimal("250.00"),
+                    activa=True,
+                ),
+            ]
+        )
+        session.commit()
+
+
+@pytest.fixture(autouse=True)
+def _desactivar_rabbitmq_real_en_unit_tests(request):
+    """Evita demoras de conexión TCP a RabbitMQ local en tests unitarios (RNF-10)."""
+    if request.node.name == "test_degradacion_elegante_cuando_broker_no_disponible":
+        yield
+        return
+    prev = settings.RABBITMQ_ENABLED
+    settings.RABBITMQ_ENABLED = False
+    try:
+        yield
+    finally:
+        settings.RABBITMQ_ENABLED = prev
+
 
 @pytest.fixture
 def db_session():
@@ -69,9 +118,20 @@ def db_session():
     Base.metadata.create_all(bind=TEST_ENGINE)
     session = TestingSessionLocal()
     _seed_tarifas(session)
+
+    limpiar_eventos_en_memoria()
+
+    fake_redis_instance = None
+    if _FAKEREDIS_DISPONIBLE:
+        fake_redis_instance = fakeredis.FakeRedis(decode_responses=True)
+        establecer_cliente_redis_para_tests(fake_redis_instance)
+
     try:
         yield session
     finally:
+        if fake_redis_instance is not None:
+            fake_redis_instance.flushall()
+            establecer_cliente_redis_para_tests(None)
         session.close()
         Base.metadata.drop_all(bind=TEST_ENGINE)
 
@@ -83,17 +143,7 @@ def client(db_session):
         yield db_session
 
     app.dependency_overrides[get_db] = _override_get_db
-    limpiar_eventos_en_memoria()
-
-    fake_redis_instance = None
-    if _FAKEREDIS_DISPONIBLE:
-        fake_redis_instance = fakeredis.FakeRedis(decode_responses=True)
-        establecer_cliente_redis_para_tests(fake_redis_instance)
-
     try:
         yield TestClient(app)
     finally:
         app.dependency_overrides.pop(get_db, None)
-        if fake_redis_instance is not None:
-            fake_redis_instance.flushall()
-            establecer_cliente_redis_para_tests(None)

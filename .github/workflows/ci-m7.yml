@@ -15,6 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KC_PASSWORD: solo-para-ci
+      WEBHOOK_PASARELA_SECRET: e2e-webhook-secret
+      M7_CLIENT_ID: m7-tarifas
+      M7_CLIENT_SECRET: m7-dev-secret
+      AUTH_DISABLED: "false"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,13 +32,13 @@ jobs:
       - name: Instalar dependencias
         run: python -m pip install -r requirements.txt
 
-      - name: Compilar y ejecutar pruebas
+      - name: Compilar y ejecutar pruebas unitarias
         run: |
           python -m compileall -q backend
-          python -m pytest -q
+          AUTH_DISABLED=true python -m pytest -q --ignore=tests/e2e
 
       - name: Verificar sincronización OpenAPI (RNF-03)
-        run: python scripts/exportar_openapi.py --check
+        run: AUTH_DISABLED=true python scripts/exportar_openapi.py --check
 
       - uses: actions/setup-node@v4
         with:
@@ -51,23 +55,46 @@ jobs:
       - name: Construir imagen
         run: docker build -f backend/Dockerfile -t m7-grupo11 .
 
-      - name: Pruebas E2E (API + MySQL en contenedores)
-        run: |
-          docker compose up -d --wait db
-          docker compose up -d --build --no-deps api
-          for i in $(seq 1 30); do
-            curl -fsS http://localhost:8000/health && break
-            sleep 2
-          done
-          E2E_BASE_URL=http://localhost:8000 python -m pytest -v tests/e2e
+      - name: Autenticar en GitHub Container Registry para E2E
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Logs de la API (si fallan las E2E)
+      - name: Pruebas E2E Distribuidas del Consorcio (RNF-07)
+        run: |
+          docker compose --profile consorcio -f docker-compose.yaml -f docker-compose.e2e.yml up -d --build --wait
+          for url in \
+            http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/certs \
+            http://localhost:8004/health \
+            http://localhost:8006/health \
+            http://localhost:8008/health \
+            http://localhost:8009/health \
+            http://localhost:8000/health; do
+            for i in $(seq 1 30); do
+              curl -fsS "$url" >/dev/null && break
+              sleep 2
+            done
+            curl -fsS "$url" >/dev/null
+          done
+          E2E_BASE_URL=http://localhost:8000 \
+          E2E_KEYCLOAK_URL=http://localhost:8080 \
+          E2E_M4_URL=http://localhost:8004 \
+          E2E_M6_URL=http://localhost:8006 \
+          E2E_M8_URL=http://localhost:8008 \
+          E2E_M9_URL=http://localhost:8009 \
+          E2E_REDIS_HOST=localhost \
+          python -m pytest -v tests/e2e
+
+      - name: Logs del stack E2E (si fallan las pruebas)
         if: failure()
-        run: docker compose logs api
+        run: |
+          docker compose --profile consorcio -f docker-compose.yaml -f docker-compose.e2e.yml logs api consumidor_m6 keycloak m4_ubicacion m6_viajes m8_notificaciones m9_reservas
 
       - name: Apagar entorno E2E
         if: always()
-        run: docker compose down -v
+        run: docker compose --profile consorcio -f docker-compose.yaml -f docker-compose.e2e.yml down -v
 
       - name: Entrar a GitHub Container Registry
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'FRRe-DS/2026-11-TPI'

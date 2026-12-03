@@ -13,6 +13,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Union
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -20,7 +21,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.resiliencia import DependenciaNoDisponibleError
-from app.core.trazabilidad import normalizar_o_generar_correlation_id
+from app.core.trazabilidad import (
+    CLAVES_SENSIBLES,
+    MARCADOR_REDACCION,
+    normalizar_o_generar_correlation_id,
+    sanitizar_datos,
+)
 
 MEDIA_TYPE_PROBLEM = "application/problem+json"
 X_REQUEST_ID_REGEX = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
@@ -136,7 +142,10 @@ def crear_respuesta_problema(
         "instance": request.url.path,
     }
     if detail is not None:
-        contenido["detail"] = detail
+        encoded_detail = jsonable_encoder(
+            detail, custom_encoder={Exception: str}
+        )
+        contenido["detail"] = sanitizar_datos(encoded_detail)
 
     return JSONResponse(
         status_code=status,
@@ -163,6 +172,25 @@ async def starlette_http_exception_handler(
     )
 
 
+def _sanitizar_errores_validacion(errores: List[Any]) -> List[Any]:
+    """Sanitiza errores de Pydantic evitando exponer valores de campos sensibles en `input`."""
+    sanitizados: List[Any] = []
+    for err in errores:
+        if not isinstance(err, dict):
+            sanitizados.append(sanitizar_datos(err))
+            continue
+        copia = dict(err)
+        loc = copia.get("loc") or ()
+        clave_campo = str(loc[-1]).strip().lower() if loc else ""
+        if "input" in copia:
+            if clave_campo in CLAVES_SENSIBLES:
+                copia["input"] = MARCADOR_REDACCION
+            else:
+                copia["input"] = sanitizar_datos(copia["input"])
+        sanitizados.append(sanitizar_datos(copia))
+    return sanitizados
+
+
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
@@ -171,7 +199,7 @@ async def validation_exception_handler(
         request=request,
         status=422,
         title=TITULOS_HTTP[422],
-        detail=exc.errors(),
+        detail=_sanitizar_errores_validacion(list(exc.errors())),
         tipo="/errores/no-procesable",
     )
 
@@ -217,11 +245,45 @@ async def dependencia_no_disponible_handler(
     )
 
 
+class ProblemaDominioError(Exception):
+    """Excepción de dominio RFC 9457 con `type` propio (ej. `/errores/...`)."""
+
+    def __init__(
+        self,
+        status: int,
+        title: str,
+        detail: Optional[Union[str, Dict[str, Any], List[Any]]] = None,
+        tipo: str = "/errores/no-procesable",
+        headers: Optional[Dict[str, str]] = None,
+    ):
+        self.status = status
+        self.title = title
+        self.detail = detail
+        self.tipo = tipo
+        self.headers = headers or {}
+        super().__init__(str(detail) if detail else title)
+
+
+async def problema_dominio_handler(
+    request: Request, exc: ProblemaDominioError
+) -> JSONResponse:
+    """Devuelve respuestas RFC 9457 para excepciones de dominio con `type` personalizado."""
+    return crear_respuesta_problema(
+        request=request,
+        status=exc.status,
+        title=exc.title,
+        detail=exc.detail,
+        tipo=exc.tipo,
+        headers=exc.headers,
+    )
+
+
 def configurar_manejadores_errores(app: FastAPI) -> None:
     """Registra los manejadores de errores RFC 9457 en la instancia de FastAPI."""
     app.add_exception_handler(
         DependenciaNoDisponibleError, dependencia_no_disponible_handler
     )
+    app.add_exception_handler(ProblemaDominioError, problema_dominio_handler)
     app.add_exception_handler(StarletteHTTPException, starlette_http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(SQLAlchemyError, sqlalchemy_exception_handler)

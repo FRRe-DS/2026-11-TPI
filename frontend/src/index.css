@@ -1,0 +1,5 @@
+/* Estilos globales: ver App.css */
+::selection {
+  color: #fff;
+  background: #2F6A4C;
+}
