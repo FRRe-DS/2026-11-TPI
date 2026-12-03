@@ -173,6 +173,7 @@ Las llamadas a dependencias externas (como la pasarela de pagos en `backend/app/
 *   **Circuit Breaker** (`CIRCUIT_BREAKER_FALLOS_MAX=5`, `CIRCUIT_BREAKER_RESET_SEGUNDOS=30.0`) con estados `CLOSED -> OPEN -> HALF_OPEN -> CLOSED`.
 *   **Respuesta explícita ante indisponibilidad:** HTTP `503` en formato RFC 9457 (`application/problem+json`) con encabezado `Retry-After` y rollback transaccional limpio.
 *   Si `PASARELA_PAGO_URL` se deja vacía, M7 opera en modo simulado local.
+*   **Mercado Pago (Sandbox):** adaptador opcional sobre `/v1/payments` con el mismo cliente resiliente y webhook firmado `POST /api/v1/pagos/webhooks/mercadopago` (fuera del contrato oficial). Configuración, tarjetas de prueba y webhook en [docs/integracion-mercadopago.md](docs/integracion-mercadopago.md).
 
 ---
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   confirmTransfer,
   createSettlement,
@@ -23,6 +23,8 @@ import {
   type Settlement,
 } from './api'
 import { setServerMode, useOperaciones, type Operaciones, type ServerMode } from './operaciones'
+import MercadoPagoCardBrick, { type TarjetaTokenizada } from './components/MercadoPagoCardBrick'
+import { aliasTarjetaMp, mpPayerEmail, mpPublicKey } from './mercadopago'
 import './App.css'
 
 /* ---------- datos fijos de la demo ---------- */
@@ -176,13 +178,42 @@ function OpBox({ id, ops }: { id: string; ops: Operaciones }) {
   )
 }
 
-function Modal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+function Modal({ onClose, children, className }: { onClose: () => void; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
+  // Último tamaño conocido del modal. Lo actualiza un ResizeObserver, que corre después del
+  // layout: al cambiar `className` todavía guarda el tamaño anterior (o el de mitad de animación).
+  const tam = useRef<{ w: number; h: number } | null>(null)
   useEffect(() => {
     const d = ref.current
     if (d && !d.open) d.showModal()
+    if (!d) return
+    const ro = new ResizeObserver(() => {
+      const r = d.getBoundingClientRect()
+      tam.current = { w: r.width, h: r.height }
+    })
+    ro.observe(d)
+    return () => ro.disconnect()
   }, [])
-  return <dialog ref={ref} onClose={onClose} onCancel={onClose}>{children}</dialog>
+  // Al pasar de angosto a ancho (o al revés) el modal se estira o se encoge desde el centro
+  // en lugar de saltar de tamaño, y el contenido nuevo aparece con un fundido.
+  useLayoutEffect(() => {
+    const d = ref.current
+    const antes = tam.current
+    if (!d || !antes || !d.open || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const r = d.getBoundingClientRect()
+    if (Math.abs(r.width - antes.w) < 2 && Math.abs(r.height - antes.h) < 2) return
+    const easing = 'cubic-bezier(.22, 1, .36, 1)'
+    d.getAnimations().forEach((a) => a.cancel())
+    d.animate(
+      [{ width: `${antes.w}px`, height: `${antes.h}px`, overflow: 'hidden' }, { width: `${r.width}px`, height: `${r.height}px`, overflow: 'hidden' }],
+      { duration: 420, easing },
+    )
+    d.firstElementChild?.animate(
+      [{ opacity: 0, filter: 'blur(4px)', transform: 'scale(.985)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }],
+      { duration: 320, delay: 90, easing, fill: 'backwards' },
+    )
+  }, [className])
+  return <dialog ref={ref} className={className} onClose={onClose} onCancel={onClose}>{children}</dialog>
 }
 
 function Confirm({ title, text, ok, onOk, onClose }: { title: string; text: string; ok: string; onOk: () => void; onClose: (cancelled: boolean) => void }) {
@@ -419,26 +450,32 @@ function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; e
   const [alias, setAlias] = useState('')
   const [u4, setU4] = useState('')
   const [pred, setPred] = useState(false)
+  // Con VITE_MP_PUBLIC_KEY la billetera virtual es Mercado Pago: se vincula con el Brick (Sandbox).
+  // La tarjeta se carga con nombre y últimos 4. Sin public key (modo simulado, CI) la billetera
+  // también usa el alta simple con token de demo: no hay pasarela real.
+  const mpKey = mpPublicKey()
+  const usarBrick = tipo === 'billetera_virtual' && mpKey !== ''
+  const [aviso, setAviso] = useState('')
   // Misma tarjeta = mismos últimos 4 y mismo alias. Solo los 4 dígitos no alcanzan:
   // un cliente puede tener una Visa y una Mastercard que terminen igual.
   const normalizar = (v?: string | null) => (v ?? '').trim().toLocaleLowerCase('es')
-  const tarjetaRepetida = tipo === 'tarjeta' && /^\d{4}$/.test(u4) && alias.trim() !== ''
-    && existentes.some((m) => m.tipo === 'tarjeta' && m.ultimos_4 === u4 && normalizar(m.alias) === normalizar(alias))
+  const esRepetida = (ultimos: string, nombre: string) => existentes.some(
+    (m) => m.tipo === 'tarjeta' && m.ultimos_4 === ultimos && normalizar(m.alias) === normalizar(nombre))
+  const tarjetaRepetida = tipo === 'tarjeta' && /^\d{4}$/.test(u4) && alias.trim() !== '' && esRepetida(u4, alias)
   const valid = (tipo === 'efectivo' ? !tieneEfectivo : alias.trim()) && (tipo !== 'tarjeta' || /^\d{4}$/.test(u4)) && !tarjetaRepetida
 
   useEffect(() => () => ops.close('medio'), [ops.close])
+  useEffect(() => setAviso(''), [alias, tipo])
 
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    if (!valid) return
+  function guardar(token_pasarela?: string, ultimos_4: string | undefined = u4, nombre = alias.trim()) {
     const body = {
       cliente_id: CLIENTE_ID,
       tipo,
-      alias: tipo === 'efectivo' ? 'Efectivo' : alias.trim(),
+      alias: tipo === 'efectivo' ? 'Efectivo' : nombre,
       predeterminado: pred,
-      // La pasarela tokeniza la tarjeta; en la demo se genera un token de prueba.
-      ...(tipo !== 'efectivo' ? { token_pasarela: `tok_demo_${crypto.randomUUID()}` } : {}),
-      ...(tipo === 'tarjeta' ? { ultimos_4: u4 } : {}),
+      // Sin Mercado Pago la demo genera un token de prueba; con el Brick llega `mp|token|medio`.
+      ...(tipo !== 'efectivo' ? { token_pasarela: token_pasarela ?? `tok_demo_${crypto.randomUUID()}` } : {}),
+      ...(tipo === 'tarjeta' && ultimos_4 ? { ultimos_4 } : {}),
     }
     ops.run('medio', {
       op: 'medio', method: 'POST', path: '/api/v1/medios-pago', wait: 'Guardando en la pasarela…',
@@ -447,10 +484,26 @@ function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; e
     })
   }
 
-  return (
-    <Modal onClose={onClose}>
-      <form onSubmit={submit} noValidate>
-        <h2>Agregar medio de pago</h2>
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!valid || usarBrick) return
+    guardar()
+  }
+
+  // Billetera Mercado Pago: el nombre es opcional ("Mercado Pago (Visa 3704)").
+  // El contrato no admite ultimos_4 en billeteras, así que van solo en el nombre.
+  function onBilleteraMp(tarjeta: TarjetaTokenizada) {
+    if (ops.busy('medio')) return
+    const nombre = alias.trim() || `Mercado Pago (${aliasTarjetaMp(tarjeta.payment_method_id, tarjeta.ultimos_4)})`
+    if (existentes.some((m) => m.tipo === 'billetera_virtual' && normalizar(m.alias) === normalizar(nombre))) {
+      setAviso(`Ya tenés la billetera "${nombre}". Usá otro nombre y volvé a vincularla.`)
+      return
+    }
+    guardar(tarjeta.token_pasarela, undefined, nombre)
+  }
+
+  const campos = (
+    <>
         <div>
           <span className="lbl">Tipo</span>
           <div className="chips" role="group" aria-label="Tipo">
@@ -462,26 +515,43 @@ function NuevoMedio({ ops, existentes, onClose, onSaved }: { ops: Operaciones; e
         </div>
         {tipo !== 'efectivo' && (
           <div>
-            <label className="lbl" htmlFor="alias">Nombre para reconocerlo</label>
-            <input className="in" id="alias" maxLength={50} placeholder="Ej: Visa del trabajo" autoComplete="off" autoFocus value={alias} onChange={(e) => setAlias(e.target.value)} />
+            <label className="lbl" htmlFor="alias">Nombre para reconocerlo{usarBrick && <span className="note"> (opcional)</span>}</label>
+            <input className="in" id="alias" maxLength={50} placeholder={usarBrick ? 'Ej: Mi Mercado Pago' : tipo === 'tarjeta' ? 'Ej: Visa del trabajo' : 'Ej: Mi billetera'} autoComplete="off" autoFocus value={alias} onChange={(e) => setAlias(e.target.value)} />
           </div>
         )}
-        {tipo === 'tarjeta' && (
+        {tipo === 'tarjeta' && !usarBrick && (
           <div>
             <label className="lbl" htmlFor="u4">Últimos 4 dígitos</label>
             <input className="in" id="u4" inputMode="numeric" maxLength={4} placeholder="0000" style={{ maxWidth: 150 }} autoComplete="off" value={u4} onChange={(e) => setU4(e.target.value.replace(/\D/g, ''))} />
             {tarjetaRepetida && <p className="hint" style={{ marginTop: 8 }}>Ya tenés la tarjeta "{alias.trim()}" terminada en {u4}.</p>}
           </div>
         )}
+        {usarBrick && <p className="note" style={{ margin: 0 }}>Billetera Mercado Pago en modo prueba (Sandbox): vinculala con una tarjeta de prueba, no una real. Guardarla no cobra nada.</p>}
         <label style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44 }}>
           <input type="checkbox" checked={pred} onChange={(e) => setPred(e.target.checked)} style={{ width: 20, height: 20, accentColor: 'var(--acc)' }} />
           Usarlo por defecto
         </label>
+        {aviso && <p className="hint" role="alert" style={{ margin: 0 }}>{aviso}</p>}
         <OpBox id="medio" ops={ops} />
-        <div className="acts" style={{ justifyContent: 'flex-end' }}>
+        <div className="acts" style={{ justifyContent: 'flex-end', marginTop: usarBrick ? 'auto' : undefined }}>
           <button type="button" className="btn sec" onClick={onClose}>Cerrar</button>
-          <button type="submit" className="btn pri" disabled={!valid || ops.busy('medio')}>Guardar</button>
+          {!usarBrick && <button type="submit" className="btn pri" disabled={!valid || ops.busy('medio')}>Guardar</button>}
         </div>
+    </>
+  )
+
+  return (
+    <Modal onClose={onClose} className={usarBrick ? 'wide' : undefined}>
+      <form onSubmit={submit} noValidate className={usarBrick ? 'mp-grid' : undefined}>
+        <h2>Agregar medio de pago</h2>
+        {usarBrick ? (
+          <>
+            <div className="mp-col">{campos}</div>
+            <div className="mp-brick">
+              <MercadoPagoCardBrick publicKey={mpKey} payerEmail={mpPayerEmail()} submitText="Guardar billetera" onToken={onBilleteraMp} disabled={ops.busy('medio')} />
+            </div>
+          </>
+        ) : campos}
       </form>
     </Modal>
   )

@@ -33,6 +33,10 @@ JWT_REGEX = re.compile(
 TARJETA_REGEX = re.compile(
     r"(?<![A-Za-z0-9-])\d(?:[ -]?\d){12,18}(?![A-Za-z0-9-])"
 )
+# Credenciales de Mercado Pago (access token / public key): `TEST-...` o `APP_USR-...`
+MERCADOPAGO_CREDENCIAL_REGEX = re.compile(
+    r"(?<![A-Za-z0-9_-])(?:TEST|APP_USR)-[A-Za-z0-9-]{8,}"
+)
 
 CLAVES_SENSIBLES = frozenset(
     {
@@ -49,6 +53,10 @@ CLAVES_SENSIBLES = frozenset(
         "x_webhook_secret",
         "webhook_secret",
         "webhook_pasarela_secret",
+        "mp_access_token",
+        "mp_webhook_secret",
+        "x-signature",
+        "x_signature",
         "card_number",
         "numero_tarjeta",
         "cvv",
@@ -240,6 +248,7 @@ def redactar_texto_sensible(texto: str) -> str:
         return texto
     redactado = JWT_REGEX.sub(MARCADOR_REDACCION, texto)
     redactado = TARJETA_REGEX.sub(MARCADOR_REDACCION, redactado)
+    redactado = MERCADOPAGO_CREDENCIAL_REGEX.sub(MARCADOR_REDACCION, redactado)
     return redactado
 
 
